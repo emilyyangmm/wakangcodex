@@ -1,0 +1,17 @@
+{
+  "authorization": "用户已明确要求实现AI新研究方案自动转模拟；只写既有回测队列，正式提交用户操作",
+  "continuous_authorization": "用户明确要求调优AI不能不干活，修复信号自动交接；移除自设24/16计数停工，保持实际回测日额度、原5+1槽和队列容量、错误退避，不自动提交。",
+  "continuous_research": true,
+  "enabled": false,
+  "interval": 60,
+  "max_daily_jobs": 16,
+  "max_daily_research": 24,
+  "max_pending": 12,
+  "target_plan": "hkg_d1_opt",
+  "region": "HKG",
+  "source_plans": [
+    "hkg_d1_theme",
+    "hkg_d1_opt"
+  ],
+  "theme_objective": "HKG/D1新主题；优先本数据集有经济含义的低使用字段，平台确认后才计3倍；普通RA指标不降线，双2优选；根据香港实测历史有目的调宇宙、中性化、衰减与结构，不穷举；基础全过后本地SC再平台PC。"
+}

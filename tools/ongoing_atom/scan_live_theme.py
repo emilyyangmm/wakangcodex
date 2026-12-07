@@ -1,0 +1,6 @@
+import pathlib,json,requests,datetime
+out=pathlib.Path('tracking/continuous_theme_20261129');b='https://api.worldquantbrain.com';c=json.loads((pathlib.Path.home()/'secrets/platform-brain.json').read_text());s=requests.Session();s.auth=(c.get('email') or c.get('username'),c['password']);del c;s.post(b+'/authentication',timeout=30).raise_for_status();r=s.get(b+'/users/self/alphas',params={'limit':100,'offset':0,'status':'UNSUBMITTED','settings.region':'USA','type':'REGULAR','order':'-is.fitness','is.turnover>':0.15,'is.turnover<':0.3,'is.fitness>':1.0,'is.sharpe>':1.58},timeout=40);r.raise_for_status();d=r.json();(out/'live_top_fitness_scan.json').write_text(json.dumps(d,indent=2));print('SCAN_COUNT',d.get('count'),flush=True)
+for a in d.get('results',[]):
+ m=a.get('is') or {};st=a.get('settings') or {};fails=[x for x in m.get('checks',[]) if x.get('result')=='FAIL'];atom=any('SINGLE_DATA_SET' in c.get('id','') for c in a.get('classifications',[]))
+ if a.get('color')=='RED' or fails or st.get('simulationMode')!='FULL' or m.get('sharpe',0)<1.58 or m.get('fitness',0)<1 or not .15<=m.get('turnover',0)<=.30:continue
+ print('LIVE_ELIGIBLE',a['id'],a.get('dateCreated'),atom,m['sharpe'],m['fitness'],m['turnover'],a['regular']['code'][:450],flush=True)

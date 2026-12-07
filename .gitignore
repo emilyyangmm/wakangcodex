@@ -1,0 +1,34 @@
+# Credentials and sessions
+.env
+.env.*
+!.env.example
+**/*credentials*
+**/*cookie*
+**/*session*.json
+**/auth.json
+*.pem
+*.key
+# Runtime data and private results
+30_runs/
+tracking/
+10_research/
+20_batches/
+40_analysis/
+50_delivery/
+archive/
+*.sqlite
+*.sqlite-*
+*.db
+*.jsonl
+*.log
+foundation/*.json
+foundation/*.tsv
+foundation/*.csv
+foundation/*.xlsx
+# Caches and environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.DS_Store

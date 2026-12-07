@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="panel-token" content="__TOKEN__">
+<title>brain-lab 回测面板</title>
+<style>
+:root{
+  --bg:#f5f6f8;--card:#fff;--line:#e3e6eb;--text:#1c2330;--muted:#667085;--faint:#98a2b3;
+  --accent:#2457d6;--accent-soft:#e8eefc;--ok:#14804a;--ok-soft:#e5f4ec;--warn:#b54708;--warn-soft:#fdf0e1;
+  --err:#c4320a;--err-soft:#fdeceb;--bar:#2457d6;--bar-dim:#c9d3ea;--code:#f2f4f7;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1420;--card:#171e2c;--line:#283246;--text:#e7ebf2;--muted:#98a2b3;--faint:#667085;
+  --accent:#7aa2ff;--accent-soft:#1f2a44;--ok:#47cd89;--ok-soft:#133126;--warn:#f5a54a;--warn-soft:#3a2a14;
+  --err:#ff7a66;--err-soft:#3d1d19;--bar:#7aa2ff;--bar-dim:#33405c;--code:#111827;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+header{padding:16px 24px 0;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+h1{font-size:18px;margin:0;font-weight:700}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--code);color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint);display:inline-block}
+.s-run{background:var(--ok-soft);color:var(--ok)}.s-run .dot{background:var(--ok)}
+.s-pause{background:var(--warn-soft);color:var(--warn)}.s-pause .dot{background:var(--warn)}
+.s-stop{background:var(--code);color:var(--muted)}
+.s-bad{background:var(--err-soft);color:var(--err)}.s-bad .dot{background:var(--err)}
+.updated{color:var(--faint);font-size:12px;margin-left:auto}
+nav{display:flex;gap:4px;padding:8px 24px 0;border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+nav button{border:0;background:none;color:var(--muted);font:inherit;font-weight:600;padding:10px 12px;border-bottom:2px solid transparent;cursor:pointer}
+nav button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+main{padding:20px 24px 40px}
+section[role=tabpanel]{display:none}section[role=tabpanel].on{display:block}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;min-width:0}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:1100px){.c3,.c4,.c5,.c6,.c7,.c8{grid-column:span 6}}
+@media (max-width:760px){.c3,.c4,.c5,.c6,.c7,.c8,.c12{grid-column:span 12}main{padding:16px}header,nav{padding-left:16px;padding-right:16px}}
+.label{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.big{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sub{font-size:12px;color:var(--muted);margin-top:4px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .v{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:6px;background:var(--code);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--bar)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.muted{color:var(--muted)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button.b{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.b:hover{border-color:var(--accent)}button.b:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--err);border-color:var(--err)}
+select,input[type=search],input[type=text]{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:7px 10px;font:inherit}
+.msg{margin-top:12px;font-size:13px;min-height:20px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.tablewrap{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);color:var(--muted);font-weight:600;cursor:pointer;user-select:none;z-index:1}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover{background:var(--accent-soft)}
+td.expr{font-family:var(--mono);font-size:12px;max-width:520px;overflow:hidden;text-overflow:ellipsis}
+td.wrap{white-space:normal;min-width:220px;max-width:420px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--code);color:var(--muted)}
+.chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.warn{background:var(--warn-soft);color:var(--warn)}.chip.err{background:var(--err-soft);color:var(--err)}.chip.acc{background:var(--accent-soft);color:var(--accent)}
+.ib{display:inline-block;height:8px;border-radius:3px;background:var(--bar);vertical-align:middle;margin-right:6px}
+.ib.dim{background:var(--bar-dim)}
+a.aid{font-family:var(--mono);font-size:12px;color:var(--accent);text-decoration:none}a.aid:hover{text-decoration:underline}
+button.cp{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:6px;padding:0 6px;font-size:11px;margin-left:4px;cursor:pointer}
+button.cp:hover{color:var(--accent);border-color:var(--accent)}
+.task textarea{width:100%;min-height:54px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:12px var(--mono);background:var(--card);color:var(--text);resize:vertical}
+.events{max-height:330px;overflow:auto;font-size:13px}
+.events div{padding:5px 0;border-bottom:1px dashed var(--line)}
+.events b{font-weight:600}
+pre{background:var(--code);border-radius:10px;padding:14px;overflow:auto;max-height:60vh;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;margin:0}
+.alert{background:var(--err-soft);color:var(--err);border-color:transparent}
+.tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.task{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)}
+.task .t{font-weight:600}.task .d{font-size:12px;color:var(--muted);margin:4px 0 10px}
+.cmd{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.cmd code{font:12px var(--mono);flex:1;overflow:auto;white-space:nowrap}
+svg text{fill:var(--muted);font-size:11px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:9}
+.modal.on{display:flex}.modal .card{max-width:480px}
+@media (prefers-reduced-motion:no-preference){.card,.kpi{animation:up .35s ease both}@keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1}}}
+</style>
+</head>
+<body>
+<header>
+  <h1>brain-lab 回测面板</h1>
+  <span id="modePill" class="pill"><span class="dot"></span><span id="modeText">读取中</span></span>
+  <span class="updated" id="updated" aria-live="polite"></span>
+</header>
+<nav role="tablist" id="tabs">
+  <button role="tab" aria-selected="true" data-tab="run">运行状态</button>
+  <button role="tab" aria-selected="false" data-tab="cand">候选与近失</button>
+  <button role="tab" aria-selected="false" data-tab="res">回测结果</button>
+  <button role="tab" aria-selected="false" data-tab="sub">已提交</button>
+  <button role="tab" aria-selected="false" data-tab="fields">测过的字段</button>
+  <button role="tab" aria-selected="false" data-tab="ds">数据集</button>
+  <button role="tab" aria-selected="false" data-tab="tools">常用</button>
+</nav>
+<main>
+<!-- 运行状态 -->
+<section role="tabpanel" id="tab-run" class="on">
+  <div class="grid">
+    <div class="card c4">
+      <div class="label">回测器</div>
+      <div class="big" id="ctlMode">-</div>
+      <div class="sub" id="ctlProc">-</div>
+      <div class="btns">
+        <select id="slots" aria-label="槽位"><option value="8">8（全槽，WorkBuddy 无槽）</option><option value="7">7</option><option value="6" selected>6</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select>
+        <button class="b primary" id="btnStart">启动回测</button>
+        <button class="b" id="btnPause">暂停投递</button>
+        <button class="b danger" id="btnStop">停止回测</button>
+      </div>
+      <div class="msg" id="ctlMsg" aria-live="polite"></div>
+      <div class="sub">启动 = 拉起守护（守护再拉起主脚本，最多 8 槽，每次批量 7 条）。暂停只停新投递，在途照收。停止会结束守护和主脚本，在途模拟在平台上照跑，下次启动对账收回。</div>
+    </div>
+    <div class="c8">
+      <div class="kpis" id="kpis"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="label" id="tpTitle">最近 48 小时每小时收回的回测</div>
+        <div id="tpChart"></div>
+        <div class="legend"><span><i class="sw" style="background:var(--bar)"></i>每小时收回条数</span><span><i class="sw" style="background:var(--warn-soft);border:1px solid var(--warn)"></i>守护记录的睡眠/暂停</span><span><i class="sw" style="background:var(--code)"></i>零回执</span></div>
+      </div>
+    </div>
+    <div class="card c4"><div class="label">字段结论（已结案）</div><div id="verdicts"></div></div>
+    <div class="card c4"><div class="label">进行中的字段家族（按阶段）</div><div id="stages"></div><div class="label" style="margin-top:14px">最近的 AI 指令回执</div><div id="applied" class="events" style="max-height:140px"></div></div>
+    <div class="card c4"><div class="label">最近事件</div><div class="events" id="events"></div></div>
+    <div class="card c12 alert" id="alertCard" style="display:none"><div class="label" style="color:inherit">告警（ALERT.txt）</div><pre id="alertText" style="background:transparent;color:inherit;padding:0"></pre></div>
+  </div>
+</section>
+
+<!-- 候选 -->
+<section role="tabpanel" id="tab-cand">
+  <div class="grid">
+    <div class="card c12"><div class="label">全项通过（回测器终审：硬项 + PC + SC + 尾段年份）· 是否提交由你决定</div><div id="readyT"></div></div>
+    <div class="card c12">
+      <div class="label">交 WorkBuddy 优化 · 主回测器调了很久（≥6 条 FULL）仍没过终审的会自动加进来，备注里写明卡点</div>
+      <div id="wbT"></div>
+      <details style="margin-top:10px"><summary class="sub" style="cursor:pointer">手动补充（一般不用）</summary>
+      <div class="controls" style="margin-top:8px">
+        <input type="text" id="wbIds" placeholder="alpha id，空格分隔；表格里点「+交WB」也行" style="min-width:260px;flex:1">
+        <input type="text" id="wbNote" placeholder="想让它怎么调 / 卡在哪（可选）" style="min-width:260px;flex:2">
+        <button class="b" id="wbAdd">交给 WorkBuddy</button>
+        <span class="sub" id="wbMsg" aria-live="polite"></span>
+      </div></details>
+      <div class="sub" style="margin-top:8px">WorkBuddy 用 <code>.\py.cmd tools\wb_queue.py list / take / done</code> 读队列、回写结论（协议见 foundation/ai_loop.md）。最多 2 槽；QUICK 的会先用 FULL 重跑再调。</div>
+    </div>
+    <div class="card c12"><div class="label">近失种子（主回测器终审只差一点、自动交 WorkBuddy 的）</div><div id="nearT"></div></div>
+    <div class="card c12">
+      <div class="controls"><span class="label" style="margin:0">过 1.58 / 1.0、等待核验</span>
+        <select id="candRegion"><option value="USA">USA</option><option value="">全部地区</option><option>EUR</option><option>ASI</option><option>GLB</option></select>
+        <label class="sub"><input type="checkbox" id="candHideModel" checked> 隐藏 model 类数据集</label>
+        <select id="candRunner" aria-label="谁跑的"><option value="">谁跑的：全部</option><option value="main">只看主回测器</option><option value="manual">只看 WorkBuddy/手动</option><option value="early">只看早期批次</option><option value="old_am">只看旧 Alpha Machine</option></select>
+        <select id="candMode" aria-label="回测模式"><option value="">全部模式</option><option value="FULL">只看 FULL</option><option value="QUICK">只看 QUICK</option></select>
+        <select id="candDays"><option value="3">最近 3 天</option><option value="10" selected>最近 10 天</option><option value="30">最近 30 天</option></select>
+        <span class="sub" id="candNote">PC 来自 pc_read 日志和回测器读数；没读过的显示“未读”。sub / 2Y 用「常用 → 核验候选」读。</span></div>
+      <div id="passedT"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 回测结果 -->
+<section role="tabpanel" id="tab-res">
+  <div class="card">
+    <div class="controls">
+      <input type="search" id="resQ" placeholder="筛选：字段 / 数据集 / 表达式 / alpha">
+      <select id="resStage"><option value="">全部阶段</option></select>
+      <select id="resStatus"><option value="">全部状态</option></select>
+      <span class="sub" id="resCount"></span>
+    </div>
+    <div id="resT"></div>
+  </div>
+</section>
+
+<!-- 已提交 -->
+<section role="tabpanel" id="tab-sub">
+  <div class="grid">
+    <div class="card c12">
+      <div class="label">U26 交付标准（老师口径）：Sharpe ≥ 2 且 Fitness ≥ 2 且换手 15~30%，优先 ATOM（单数据集）</div>
+      <div class="sub" id="subSum">读取中…</div>
+    </div>
+    <div class="card c12">
+      <div class="controls">
+        <input type="search" id="subQ" placeholder="筛选：alpha / 表达式 / 字段 / 数据集" style="min-width:240px">
+        <select id="subRegion"><option value="">全部地区</option></select>
+        <select id="subSince">
+          <option value="">全部时间</option>
+          <option value="2026-11-01">11 月起</option>
+          <option value="2026-10-01">10 月起</option>
+          <option value="2026-09-01">9 月起</option>
+          <option value="2026-08-20">8-20 起（全部）</option>
+        </select>
+        <label class="sub"><input type="checkbox" id="subU26"> 只看 U26 达标</label>
+        <span class="sub" id="subCount"></span>
+      </div>
+      <div id="subT"></div>
+      <div class="sub" style="margin-top:8px">数据来自 <code>30_runs/submitted_log.jsonl</code>，由 <code>.\py.cmd tools\submitted_log.py</code> 拉平台生成（纯读本地文件，刷新页面不打平台）。SUPER alpha 没有单条表达式，显示它的 selection / combo。</div>
+    </div>
+  </div>
+</section>
+
+<!-- 测过的字段 -->
+<section role="tabpanel" id="tab-fields">
+  <div class="grid">
+    <div class="card c12">
+      <div class="controls">
+        <input type="search" id="fQ" placeholder="搜索字段名 / 说明 / 数据集" style="min-width:240px">
+        <select id="fRegion"><option value="">全部地区</option></select>
+        <select id="fDs"><option value="">全部数据集</option></select>
+        <select id="fMin"><option value="0">任意 Sharpe</option><option value="0.5">|Sharpe| ≥ 0.5</option><option value="1">≥ 1.0</option><option value="1.2">≥ 1.2</option><option value="1.58">≥ 1.58</option></select>
+        <select id="fRunner" aria-label="谁跑的"><option value="">谁跑的：全部</option><option value="main">只看主回测器</option><option value="manual">只看 WorkBuddy/手动</option><option value="early">只看早期批次</option><option value="old_am">只看旧 Alpha Machine</option></select>
+        <label class="sub"><input type="checkbox" id="fHideModel"> 隐藏 model 类</label>
+        <select id="fOnly"><option value="">全部字段</option><option value="seed">有一阶种子</option><option value="pass">有过 1.58/1.0 的</option><option value="untested_smart">回测器还没测过</option><option value="full">有 FULL 回测的</option><option value="quick_only">只有 QUICK 回测的</option></select>
+        <span class="sub" id="fCount"></span>
+      </div>
+      <div id="fHist"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--bar-dim)"></i>|Sharpe| &lt; 1.2</span><span><i class="sw" style="background:var(--warn)"></i>1.2 到 1.58</span><span><i class="sw" style="background:var(--ok)"></i>≥ 1.58</span><span>「谁跑的」按来源批次分：主回测器 = 6 槽 Smart Machine；WorkBuddy/手动 = 20_batches 定向实验；早期批次 = 11 月初的 wave 扫描。选了某一类后，最好的 alpha、FULL 等各列都只在这一类里算。</span><span>QUICK = 一阶快速回测，只有基本指标，看不了 sub/2Y/PC/SC，也不能提交；FULL 才有完整检查。要核验请用「最好的 FULL alpha」。</span><span>每个字段只算它最好的一条（已剔除伪影）。「种子」「达标数」= 这个字段有几条回测的 Sharpe/Fitness 过了线，只看这两项，不含 sub-universe、PC、SC 等平台检查</span></div>
+    </div>
+    <div class="card c12"><div id="fT"></div></div>
+  </div>
+</section>
+
+<!-- 数据集 -->
+<section role="tabpanel" id="tab-ds">
+  <div class="card">
+    <div class="controls"><select id="dsRegion" aria-label="地区"><option value="USA">USA</option></select><span class="sub" id="dsCount"></span></div>
+    <div id="dsT"></div>
+  </div>
+</section>
+
+<!-- 常用 -->
+<section role="tabpanel" id="tab-tools">
+  <div class="grid">
+    <div class="card c7">
+      <div class="label">常用任务（在本机后台运行，输出显示在下面）</div>
+      <div class="tasks" id="tasks"></div>
+      <div class="label" style="margin-top:16px" id="taskTitle">任务输出</div>
+      <pre id="taskOut">点上面的任务开始。</pre>
+    </div>
+    <div class="card c5">
+      <div class="label">常看的文件</div>
+      <div class="btns" id="docs" style="margin-top:0"></div>
+      <div class="label" style="margin-top:16px" id="docTitle">内容</div>
+      <pre id="docOut">点上面的文件查看。</pre>
+    </div>
+    <div class="card c12">
+      <div class="label">常用命令（项目根目录 PowerShell）</div>
+      <div id="cmds"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="modal" id="confirm"><div class="card">
+  <div class="label">确认停止回测</div>
+  <p>会先结束守护，再结束主脚本（都会先核对是同一个 python 进程）。已经投递的模拟在平台上照跑，下次启动时按完整表达式和设置对账收回，不会重复投递。</p>
+  <p class="muted">只想先停新投递的话，用「暂停投递」更温和。</p>
+  <div class="btns"><button class="b danger" id="confirmYes">确认停止</button><button class="b" id="confirmNo">取消</button></div>
+</div></div>
+
+<script>
+const TOKEN = document.querySelector('meta[name=panel-token]').content;
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2 = v => v == null ? '<span class="muted">-</span>' : (+v).toFixed(2);
+const pct = v => v == null ? '<span class="muted">-</span>' : (v * 100).toFixed(1) + '%';
+const tm = t => { if (!t) return '-'; const d = new Date(t * 1000); return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+const ago = s => s == null ? '-' : s < 90 ? `${Math.round(s)} 秒前` : s < 5400 ? `${Math.round(s/60)} 分钟前` : s < 172800 ? `${(s/3600).toFixed(1)} 小时前` : `${Math.round(s/86400)} 天前`;
+async function api(p){ const r = await fetch(p); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
+async function post(p, body){ const r = await fetch(p, {method:'POST', headers:{'Content-Type':'application/json','X-Panel-Token':TOKEN}, body:JSON.stringify(body)}); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
+
+/* ── 通用表格：点表头排序 ── */
+const SORT = {};
+function table(el, id, cols, rows, empty){
+  const st = SORT[id];
+  if (st) { const c = cols.find(c => c.k === st.k); if (c) rows = [...rows].sort((a, b) => { const x = c.v ? c.v(a) : a[c.k], y = c.v ? c.v(b) : b[c.k]; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * st.d; }); }
+  if (!rows.length) { el.innerHTML = `<div class="sub">${empty || '没有数据'}</div>`; return; }
+  const head = cols.map(c => `<th class="${c.n ? 'n' : ''}" data-k="${c.k}" scope="col">${c.l}${st && st.k === c.k ? (st.d > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  const body = rows.map(r => `<tr>${cols.map(c => `<td class="${c.n ? 'n' : ''} ${c.cls || ''}"${c.title ? ` title="${esc(c.title(r))}"` : ''}>${c.f ? c.f(r) : esc(r[c.k])}</td>`).join('')}</tr>`).join('');
+  el.innerHTML = `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  el.querySelectorAll('th').forEach(th => th.onclick = () => { const k = th.dataset.k; SORT[id] = {k, d: SORT[id] && SORT[id].k === k ? -SORT[id].d : -1}; table(el, id, cols, rows, empty); });
+}
+const shCell = (v, max = 4) => v == null ? '<span class="muted">-</span>' : `<i class="ib ${Math.abs(v) < 1.2 ? 'dim' : ''}" style="width:${Math.min(Math.abs(v) / max, 1) * 60}px"></i>${(+v).toFixed(2)}`;
+const BRAIN_ALPHA = 'https://platform.worldquantbrain.com/alpha/';
+const MODE_TIP = {QUICK: 'QUICK：一阶快速回测，只有 Sharpe/Fitness/换手等基本指标，没有 sub-universe、2Y、ladder 等提交检查，也不能直接提交；要核验或提交先用 FULL 重跑', FULL: 'FULL：完整回测，有全部提交检查，可以读 PC / SC'};
+const RUNNER = {main:['acc','主回测器','6 槽 Smart Machine（wave_sm_*）'], manual:['warn','WorkBuddy/手动','20_batches 里的定向实验批次（us287_a、us450_a 这类）'], early:['','早期批次','11 月初的 wave_* 扫描批次'], old_am:['','旧 Alpha Machine','wave_am_*'], ledger:['','台账','只有已遍历台账的汇总']};
+const runnerChip = k => k ? `<span class="chip ${(RUNNER[k]||[''])[0]}" title="${esc((RUNNER[k]||[0,0,k])[2])}">${esc((RUNNER[k]||[0,k])[1])}</span>` : '<span class="muted">-</span>';
+const runnersTip = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${(RUNNER[k]||[0,k])[1]} ${n} 条`).join('，');
+const modeChip = m => m ? `<span class="chip ${m === 'FULL' ? 'acc' : ''}" title="${esc(MODE_TIP[m] || '')}">${esc(m)}</span>` : '<span class="muted" title="记录里没有回测模式">-</span>';
+const alphaCell = (id, none = '-', mode = null) => id ? `<a class="aid" href="${BRAIN_ALPHA}${encodeURIComponent(id)}" target="_blank" rel="noopener" title="在 BRAIN 打开">${esc(id)}</a><button class="cp" data-copy="${esc(id)}" title="复制 alpha id">复制</button>${mode === 'QUICK' ? '' : `<button class="cp" data-pick="${esc(id)}" title="加进「常用 → 核验候选」的名单">+核验</button>`}<button class="cp" data-wb="${esc(id)}" title="交给 WorkBuddy 优化">+交WB</button>` : `<span class="muted">${none}</span>`;
+const PICK_KEY = 'panel.pick';
+const getPick = () => (localStorage.getItem(PICK_KEY) || '').split(/[\s,，]+/).filter(Boolean);
+const setPick = ids => { localStorage.setItem(PICK_KEY, [...new Set(ids)].join(' ')); const box = document.querySelector('#ids-read_candidates'); if (box) box.value = getPick().join(' '); };
+document.addEventListener('click', async e => { const b = e.target.closest('button[data-wb]'); if (!b) return; e.stopPropagation(); const note = prompt(`把 ${b.dataset.wb} 交给 WorkBuddy 优化。想让它怎么调 / 卡在哪？（可留空）`, ''); if (note === null) return; try { await post('/api/wbqueue', {op: 'add', ids: [b.dataset.wb], note}); b.textContent = '已交'; if (document.querySelector('#tab-cand.on')) loadCand(); } catch (err) { alert(err.message); } });
+document.addEventListener('click', e => { const b = e.target.closest('button[data-pick]'); if (!b) return; e.stopPropagation(); setPick([...getPick(), b.dataset.pick]); b.textContent = `已加（${getPick().length}）`; setTimeout(() => b.textContent = '+核验', 1500); });
+document.addEventListener('click', e => { const b = e.target.closest('button[data-copy]'); if (!b) return; e.stopPropagation(); const v = b.dataset.copy; (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(() => { b.textContent = '已复制'; setTimeout(() => b.textContent = '复制', 1200); }).catch(() => { prompt('复制这个 alpha id：', v); }); });
+const pcCell = v => v == null ? '<span class="muted">未读</span>' : `<span class="${v <= 0.7 ? 'ok' : v <= 0.8 ? 'warn' : 'err'}">${(+v).toFixed(4)}</span>`;
+const VERD = {READY:['ok','全项通过'], NEAR:['warn','近失'], NO_SEED:['', '无种子'], ANOMALY:['err','伪影'], INCOMPLETE:['acc','待补'], QUICK_ARTIFACT:['', 'QUICK 假象'], EXHAUSTED:['', '已测尽'], FINAL_FAIL:['err','终审未过'], PC_UNKNOWN:['acc','PC 未出'], AI_EXCLUDED:['', 'AI 排除']};
+const verdChip = v => v ? `<span class="chip ${(VERD[v]||[''])[0]}">${(VERD[v]||[0,v])[1]}</span>` : '<span class="muted">-</span>';
+
+/* ── 运行状态 ── */
+let lastStatus = null;
+async function loadStatus(){
+  const s = await api('/api/status'); lastStatus = s;
+  const modes = {running:['s-run','运行中'], paused:['s-pause','已暂停投递'], stopped:['s-stop','已停止'], starting:['s-pause','启动中'], stuck:['s-bad','疑似卡死']};
+  const [cls, txt] = modes[s.mode] || ['s-stop', s.mode];
+  $('#modePill').className = 'pill ' + cls; $('#modeText').textContent = txt;
+  $('#ctlMode').innerHTML = `<span class="${cls === 's-run' ? 'ok' : cls === 's-bad' ? 'err' : cls === 's-pause' ? 'warn' : 'muted'}">${txt}</span>`;
+  const hb = s.watchdog.heartbeat || {}, p0 = s.progress || {};
+  $('#ctlProc').innerHTML = `守护 ${s.watchdog.alive ? 'PID ' + s.watchdog.pid : '<b>未运行</b>'}${hb.keep_awake ? ' · 防睡眠开' : ''}${p0.sc_mode ? ' · SC ' + ({local:'本地', shadow:'影子对比', platform:'平台'}[p0.sc_mode] || p0.sc_mode) : ''} · 主脚本 ${s.worker.pid ? 'PID ' + s.worker.pid + '，心跳 ' + ago(s.worker.heartbeat_age) : '<b>未运行</b>'}`;
+  $('#btnStart').disabled = s.watchdog.alive;
+  $('#btnStop').disabled = !s.watchdog.alive && !s.worker.pid;
+  $('#btnPause').textContent = s.paused ? '继续投递' : '暂停投递';
+  $('#btnPause').disabled = !s.worker.pid;
+  const p = s.progress || {};
+  const cap = p.capacity ?? p.slots ?? '-';
+  const ra = s.receipt_age;
+  const raCls = ra == null ? 'muted' : ra < 600 ? 'ok' : ra < 1800 ? 'warn' : 'err';
+  const raWord = ra == null ? '还没有' : ra < 600 ? '正常' : ra < 1800 ? '偏慢' : '长时间没有回执';
+  const done = Object.values(s.verdicts || {}).reduce((a, b) => a + b, 0);
+  const prog = p.plan_fields ? p.cursor / p.plan_fields : 0;
+  $('#kpis').innerHTML = [
+    ['在途模拟 / 槽位', `${p.inflight ?? '-'}<span class="muted" style="font-size:16px"> / ${cap}</span>`, `在途共 ${p.inflight_jobs ?? p.inflight ?? '-'} 条（每次批量 ${p.batch ?? 1} 条），待投 ${p.pending ?? '-'} 条${s.slot_cap ? '，AI 槽位上限 ' + s.slot_cap : ''}`],
+    ['今日占额度', (()=>{const okp=(p.platform_remaining!=null&&p.platform_read_age!=null&&p.platform_read_age<900);const pr=okp?p.platform_remaining:null; const pl=p.platform_limit??p.daily_cap;const used=pr!=null?(pl-pr):(p.paid_today??p.posted_today??0);return `${used ?? '-'}<span class="muted" style="font-size:16px"> / ${pl ?? '-'}</span>`+ (pr!=null?'<span class="muted" style="font-size:12px"> 平台真值</span>':'<span class="muted" style="font-size:12px"> 本地估算</span>')})(), (()=>{const okp=(p.platform_remaining!=null&&p.platform_read_age!=null&&p.platform_read_age<900);const pr=okp?p.platform_remaining:null; const pl=p.platform_limit??p.daily_cap??0;const used=pr!=null?(pl-pr):(p.paid_today??p.posted_today??0);const pct=pl?Math.min(100,used/pl*100).toFixed(1):0;let msg = pr!=null ? (pr<=0?'<b class="warn">平台：今天的额度已耗尽</b>':`平台读数：<b>还能投 ${pr} 次</b>`): `本地估算：还能投 ${p.quota_left ?? '-'} 条（读不到平台真值）`;if(p.quota_mode==='free'){ msg += p.free_list ? `；正在跑免费字段 ${p.free_cursor ?? 0} / ${p.free_total ?? 0}` : '；没有免费字段清单'; }return `<div class="bar"><i style="width:${pct}%"></i></div><div style="margin-top:4px">${msg}。北京时间每天 13:00 重置</div>`})()],
+    ['最近一次回执', `<span class="${raCls}">${ra == null ? '-' : ra < 5400 ? Math.round(ra/60) + ' 分' : (ra/3600).toFixed(1) + ' 时'}</span>`, `<span class="dot" style="background:var(--${raCls === 'muted' ? 'faint' : raCls})"></span> ${raWord}`],
+    ['计划进度', `${p.cursor ?? '-'}<span class="muted" style="font-size:16px"> / ${p.plan_fields ?? '-'}</span>`, `<div class="bar"><i style="width:${(prog*100).toFixed(1)}%"></i></div><div style="margin-top:4px">已结案 ${done} 个字段，全项通过 ${(s.verdicts||{}).READY || 0}</div>`],
+  ].map(([l, v, sub]) => `<div class="kpi"><div class="label">${l}</div><div class="v">${v}</div><div class="sub">${sub}</div></div>`).join('');
+  drawThroughput(s);
+  const vs = Object.entries(s.verdicts || {}).sort((a, b) => b[1] - a[1]); const vmax = Math.max(1, ...vs.map(v => v[1]));
+  $('#verdicts').innerHTML = vs.length ? vs.map(([k, n]) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="width:84px">${verdChip(k)}</span><i class="ib ${k === 'READY' ? '' : 'dim'}" style="width:${n / vmax * 160}px;${k==='READY'?'background:var(--ok)':k==='NEAR'?'background:var(--warn)':''}"></i><b>${n}</b></div>`).join('') : '<div class="sub">还没有结案的字段</div>';
+  const STAGE = {FIRST:'一阶 5 形态', CONFIRM:'FULL 确认', PC_WAIT:'等 PC 读数', SHAPE:'单变量调整', GROUP:'分组', GATE:'门控', FINAL_WAIT:'终审读数', LEG:'加腿'};
+  const sts = Object.entries(s.stages || {});
+  $('#stages').innerHTML = sts.length ? sts.map(([k, n]) => `<span class="chip acc" style="margin:3px 4px 3px 0">${STAGE[k] || k} · ${n}</span>`).join('') : '<div class="sub">没有进行中的家族</div>';
+  $('#applied').innerHTML = (s.applied || []).length ? s.applied.map(a => `<div>${esc((a.ts||'').slice(5,16).replace('T',' '))} <b>${esc((a.directive||{}).op)}</b> ${a.ok ? '<span class="ok">已执行</span>' : '<span class="err">' + esc(a.error) + '</span>'}</div>`).join('') : '<div class="sub">还没有指令</div>';
+  const KIND = {close:'结案', stage:'换阶段', start:'主脚本启动', reconciled:'对账收回', throttled:'平台限流', stall:'长时间无回执', error:'错误', brief_request:'请求简报', brief_loaded:'读入简报', brief_invalid:'简报无效', directive:'执行指令', watchdog_gap:'系统暂停', watchdog_kill:'守护结束卡死进程', watchdog_stale_lock:'清理过期锁', panel_start:'面板启动', panel_stop:'面板停止', requeue:'重新排队', post_uncertain:'投递状态未知', inject:'注入实验', lever_disabled:'调法停用'};
+  $('#events').innerHTML = (s.events || []).map(e => { const bad = ['error','stall','watchdog_kill','brief_invalid','post_uncertain'].includes(e.kind); const extra = e.kind === 'close' ? `${esc(e.field)} ${verdChip(e.verdict)} <span class="muted">${esc(e.reason)}</span>` : e.kind === 'watchdog_gap' ? `约 ${esc(e.minutes)} 分钟` : esc(e.field || e.dataset || e.op || e.detail || e.reason || ''); return `<div><span class="muted">${esc((e.ts||'').slice(5,16).replace('T',' '))}</span> <b class="${bad ? 'err' : ''}">${KIND[e.kind] || esc(e.kind)}</b> ${extra}</div>`; }).join('') || '<div class="sub">没有事件</div>';
+  $('#alertCard').style.display = s.alert ? '' : 'none'; $('#alertText').textContent = s.alert || '';
+  $('#updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
+}
+function drawThroughput(s){
+  const H = s.hourly || [], W = Math.max(600, $('#tpChart').clientWidth || 800), h = 170, pad = 28;
+  const max = Math.max(4, ...H.map(x => x.n)), bw = (W - pad) / Math.max(H.length, 1);
+  const total = H.reduce((a, b) => a + b.n, 0);
+  $('#tpTitle').textContent = `最近 48 小时每小时收回的回测：共 ${total} 条`;
+  const y = v => h - 18 - (v / max) * (h - 34);
+  let svg = `<svg viewBox="0 0 ${W} ${h}" width="100%" height="${h}" role="img" aria-label="最近48小时每小时回测数">`;
+  H.forEach((x, i) => { if (!x.n) svg += `<rect x="${pad + i*bw}" y="${12}" width="${bw}" height="${h-30}" fill="var(--code)"/>`; });
+  (s.gaps || []).forEach(g => { const end = g.end, start = end - (g.minutes || 0) * 60; const i0 = (start - H[0].t) / 3600, i1 = (end - H[0].t) / 3600; if (i1 < 0) return; const x0 = pad + Math.max(0, i0) * bw, x1 = pad + Math.min(H.length, i1) * bw; svg += `<rect x="${x0}" y="12" width="${Math.max(2, x1-x0)}" height="${h-30}" fill="var(--warn-soft)" stroke="var(--warn)" stroke-dasharray="3 3"/><text x="${x0+4}" y="24">暂停 ${Math.round(g.minutes)} 分</text>`; });
+  [0, Math.round(max/2), max].forEach(v => { svg += `<line x1="${pad}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="0" y="${y(v)+4}">${v}</text>`; });
+  H.forEach((x, i) => { if (x.n) svg += `<rect x="${pad + i*bw + 1}" y="${y(x.n)}" width="${Math.max(1, bw-2)}" height="${h-18-y(x.n)}" rx="2" fill="var(--bar)"><title>${tm(x.t)} ${x.n} 条</title></rect>`; });
+  H.forEach((x, i) => { const d = new Date(x.t*1000); if (d.getHours() % 6 === 0) svg += `<text x="${pad + i*bw}" y="${h-4}">${d.getHours() === 0 ? (d.getMonth()+1)+'/'+d.getDate() : d.getHours()+':00'}</text>`; });
+  $('#tpChart').innerHTML = svg + '</svg>';
+}
+async function control(action){
+  $('#ctlMsg').innerHTML = '<span class="muted">处理中…</span>';
+  try { const r = await post('/api/control', {action, slots: +$('#slots').value}); $('#ctlMsg').innerHTML = `<span class="ok">${esc(r.message)}</span>`; }
+  catch (e) { $('#ctlMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  setTimeout(loadStatus, 1500); setTimeout(loadStatus, 6000);
+}
+$('#btnStart').onclick = () => control('start');
+$('#btnPause').onclick = () => control(lastStatus && lastStatus.paused ? 'resume' : 'pause');
+$('#btnStop').onclick = () => $('#confirm').classList.add('on');
+$('#confirmNo').onclick = () => $('#confirm').classList.remove('on');
+$('#confirmYes').onclick = () => { $('#confirm').classList.remove('on'); control('stop'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#confirm').classList.remove('on'); });
+
+/* ── 候选 ── */
+const WB_ST = {todo:['warn','待处理'], doing:['acc','处理中'], done:['ok','完成'], dropped:['','放弃']};
+// 机器判分（2026-11-28）：WorkBuddy 不许自评，这个标签由回测器重读平台后写入。
+const WB_JUDGE = {SUCCESS:['ok','成功'], PARTIAL:['warn','部分改善'], NO_PROGRESS:['','无进展'], GAVE_UP:['err','放弃'], AWAIT_PC:['acc','待读 PC']};
+async function loadWb(){
+  const q = await api('/api/wbqueue');
+  table($('#wbT'), 'wb', [
+    {k:'alpha',l:'alpha',f:r=>alphaCell(r.alpha,'-',r.mode)},{k:'status',l:'状态',f:r=>`<span class="chip ${(WB_ST[r.status]||[''])[0]}">${(WB_ST[r.status]||[0,r.status])[1]}</span>`},
+    {k:'mode',l:'模式',f:r=>modeChip(r.mode)},{k:'runner',l:'谁跑的',f:r=>runnerChip(r.runner)},
+    {k:'dataset',l:'数据集',f:r=>r.known?esc(r.dataset):'<span class="muted" title="本地记录里没有这条，WorkBuddy 会去平台读">本地无记录</span>'},{k:'field',l:'字段',cls:'expr',title:r=>r.field||''},
+    {k:'sh',l:'Sharpe',n:1,f:r=>f2(r.sh)},{k:'fit',l:'Fitness',n:1,f:r=>f2(r.fit)},{k:'tvr',l:'换手',n:1,f:r=>pct(r.tvr)},{k:'pc',l:'PC',n:1,f:r=>pcCell(r.pc)},
+    {k:'by',l:'来源',f:r=>r.by==='machine'?'<span class="chip acc" title="主回测器自动交的">自动</span>':'<span class="chip">你加的</span>'},
+    {k:'full_runs',l:'已跑 FULL',n:1,f:r=>r.full_runs??'<span class="muted">-</span>'},
+    {k:'note',l:'卡点 / 备注',cls:'wrap'},{k:'result',l:'WorkBuddy 结论',cls:'wrap',f:r=>r.result?esc(r.result):'<span class="muted">-</span>'},
+    {k:'best',l:'调出的最好 alpha',f:r=>r.best?`${alphaCell(r.best)}${r.best_sh!=null?` <span class="sub">${f2(r.best_sh)}/${f2(r.best_fit)}${r.best_pc!=null?' PC '+(+r.best_pc).toFixed(3):''}</span>`:''}`:'<span class="muted">-</span>'},
+    {k:'judge',l:'机器判分',f:r=>{
+      if(!r.judge) return r.status==='done' ? '<span class="chip acc" title="等回测器重读平台">待判分</span>' : '<span class="muted">-</span>';
+      const [cls,lab] = WB_JUDGE[r.judge] || ['',''+r.judge];
+      const b = r.before||{}, a = r.after||{};
+      const d = (x,y)=> (x!=null&&y!=null) ? (y>=x?'+':'')+(+y-+x).toFixed(2) : '';
+      const tip = `调前 Sh ${b.sh??'-'} PC ${b.pc??'-'} | 调后 Sh ${a.sh??'-'} PC ${a.pc??'-'}`;
+      return `<span class="chip ${cls}" title="${esc(tip)}">${esc(lab)}</span>`;
+    }},
+    {k:'delta',l:'调前→调后',f:r=>{
+      const b=r.before||{}, a=r.after||{};
+      if(!r.judge) return '<span class="muted">-</span>';
+      const f=(x,y,u)=>{ if(x==null||y==null) return '<span class="muted">-</span>';
+        const d=+y-+x; return `${(+x).toFixed(2)}→${(+y).toFixed(2)}<span class="sub" style="color:${d>=0?'var(--ok)':'var(--err)'}"> ${d>=0?'+':''}${d.toFixed(2)}${u||''}</span>`; };
+      const fails = (b.fails||[]).length, afails=(a.fails||[]).length;
+      return `<span class="sub">Sh ${f(b.sh,a.sh)}</span><br><span class="sub">PC ${f(b.pc,a.pc)}</span><br>`
+        + `<span class="sub">FAIL ${fails}→${afails}</span>`;
+    }},
+    {k:'added',l:'加入',f:r=>esc((r.added||'').slice(5,16).replace('T',' '))},
+    {k:'op',l:'',f:r=>r.status==='doing'?'':`<button class="cp" data-wbrm="${esc(r.alpha)}" title="移出队列">移除</button>`}
+  ], q.rows, '还没有要交给 WorkBuddy 的：主回测器调了很久仍没过终审时会自动加进来。');
+  $('#wbT').querySelectorAll('button[data-wbrm]').forEach(b => b.onclick = async () => { if (!confirm(`把 ${b.dataset.wbrm} 移出队列？`)) return; try { await post('/api/wbqueue', {op:'remove', alpha:b.dataset.wbrm}); loadWb(); } catch (e) { alert(e.message); } });
+}
+$('#wbAdd').onclick = async () => {
+  const ids = $('#wbIds').value.split(/[\s,，]+/).filter(Boolean);
+  if (!ids.length) { $('#wbMsg').innerHTML = '<span class="err">先填 alpha id</span>'; return; }
+  try { const r = await post('/api/wbqueue', {op:'add', ids, note: $('#wbNote').value}); $('#wbMsg').innerHTML = `<span class="ok">${esc(r.message)}</span>`; $('#wbIds').value = ''; $('#wbNote').value = ''; loadWb(); }
+  catch (e) { $('#wbMsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
+async function loadCand(){
+  loadWb().catch(e => { $('#wbT').innerHTML = `<div class="sub err">队列读取失败：${esc(e.message)}</div>`; });
+  const c = await api(`/api/candidates?days=${$('#candDays').value}&region=${encodeURIComponent($('#candRegion').value)}&hide_model=${$('#candHideModel').checked ? 1 : 0}&mode=${$('#candMode').value}&runner=${$('#candRunner').value}`);
+  table($('#readyT'), 'ready', [{k:'alpha',l:'alpha',f:r=>alphaCell(r.alpha,'-',r.mode)},{k:'dataset',l:'数据集'},{k:'field',l:'字段'},{k:'family',l:'家族'},{k:'pc',l:'PC',n:1,f:r=>pcCell(r.pc)},{k:'sc',l:'SC',n:1,f:r=>f2(r.sc)},{k:'ts',l:'时间',f:r=>tm(r.ts)},{k:'expr',l:'表达式',cls:'expr',title:r=>r.expr}], c.ready, '还没有全项通过的。同一家族只能交一条，交完其余候选的 SC 会重算。');
+  table($('#nearT'), 'near', [{k:'family',l:'家族'},{k:'dataset',l:'数据集'},{k:'field',l:'字段'},{k:'alpha',l:'最好 alpha',f:r=>alphaCell(r.alpha)},{k:'sh',l:'Sharpe',n:1,f:r=>f2(r.sh)},{k:'fit',l:'Fitness',n:1,f:r=>f2(r.fit)},{k:'tvr',l:'换手',n:1,f:r=>pct(r.tvr)},{k:'pc',l:'PC',n:1,f:r=>pcCell(r.pc)},{k:'reason',l:'卡点',cls:'wrap'},{k:'done',l:'WorkBuddy',f:r=>r.done?`<span class="chip">${esc(r.done)}</span>`:'<span class="chip warn">待复盘</span>'}], c.near, '还没有近失种子。');
+  table($('#passedT'), 'passed', [{k:'alpha',l:'alpha',f:r=>alphaCell(r.alpha,'-',r.mode)},{k:'region',l:'地区'},{k:'dataset',l:'数据集',cls:'expr',title:r=>r.dataset},{k:'field',l:'字段',cls:'expr',f:r=>`${r.combo?'<span class="chip acc">组合</span> ':''}${esc(r.field)}`,title:r=>r.field},{k:'sh',l:'Sharpe',n:1,f:r=>f2(r.sh)},{k:'fit',l:'Fitness',n:1,f:r=>f2(r.fit)},{k:'tvr',l:'换手',n:1,f:r=>`<span class="${r.tvr!=null&&(r.tvr<0.15||r.tvr>0.3)?'muted':''}">${pct(r.tvr)}</span>`},{k:'mode',l:'模式',f:r=>modeChip(r.mode)},{k:'pc',l:'PC',n:1,f:r=>pcCell(r.pc)},{k:'runner',l:'谁跑的',f:r=>runnerChip(r.runner)},{k:'src',l:'来源批次'},{k:'ts',l:'时间',f:r=>tm(r.ts)},{k:'expr',l:'表达式',cls:'expr',title:r=>r.expr}], c.passed, '这段时间没有过线的。');
+}
+['#candDays','#candRegion','#candHideModel','#candMode','#candRunner'].forEach(s => $(s).onchange = loadCand);
+
+/* ── 回测结果 ── */
+let RES = [];
+async function loadRes(){
+  const r = await api('/api/results'); RES = r.rows;
+  const fill = (el, vals, first) => { const cur = el.value; el.innerHTML = `<option value="">${first}</option>` + [...new Set(vals)].filter(Boolean).sort().map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join(''); };
+  fill($('#resStage'), RES.map(x => x.stage), '全部阶段'); fill($('#resStatus'), RES.map(x => x.status), '全部状态');
+  $('#resCount').dataset.total = r.total; renderRes();
+}
+function renderRes(){
+  const q = $('#resQ').value.toLowerCase(), sg = $('#resStage').value, ss = $('#resStatus').value;
+  const rows = RES.filter(x => (!sg || x.stage === sg) && (!ss || x.status === ss) && (!q || [x.field, x.dataset, x.expr, x.alpha, x.family].some(v => (v || '').toLowerCase().includes(q))));
+  $('#resCount').textContent = `显示 ${rows.length} 条（回测器共 ${$('#resCount').dataset.total} 条，最新在前）`;
+  const stCls = {OK:'ok', REUSED:'acc', UNVERIFIED:'warn', PERMANENT:'err', BLACKLISTED:'err', SKIPPED:''};
+  table($('#resT'), 'res', [{k:'ts',l:'时间',f:r=>tm(r.ts)},{k:'family',l:'家族'},{k:'stage',l:'阶段'},{k:'mech',l:'机制'},{k:'dataset',l:'数据集'},{k:'field',l:'字段'},{k:'sh',l:'Sharpe',n:1,f:r=>shCell(r.sh)},{k:'fit',l:'Fitness',n:1,f:r=>f2(r.fit)},{k:'tvr',l:'换手',n:1,f:r=>pct(r.tvr)},{k:'margin',l:'margin bp',n:1,f:r=>f2(r.margin)},{k:'mode',l:'模式',f:r=>modeChip(r.mode)},{k:'neut',l:'设置',f:r=>`${esc(r.neut||'')} d${esc(r.decay??'')}`},{k:'status',l:'状态',f:r=>`<span class="chip ${stCls[r.status]||''}" title="${esc(r.detail||'')}">${esc(r.status)}</span>`},{k:'alpha',l:'alpha',f:r=>alphaCell(r.alpha,'-',r.mode)},{k:'expr',l:'表达式',cls:'expr',title:r=>r.expr}], rows.slice(0, 500), '没有匹配的回测');
+}
+['#resQ','#resStage','#resStatus'].forEach(s => $(s).oninput = renderRes);
+
+/* ── 已提交 ── */
+const typeChip = t => t === 'SUPER'
+  ? '<span class="chip acc" title="SuperAlpha：选一批已有 alpha 再合成，没有单条表达式">SUPER</span>'
+  : '<span class="chip" title="普通 alpha：一条表达式">REG</span>';
+const u26Cell = r => {
+  if (r.u26) return '<span class="chip ok">达标</span>';
+  const miss = [];
+  if (!((r.sharpe ?? 0) >= 2)) miss.push(`Sharpe ${r.sharpe == null ? '-' : (+r.sharpe).toFixed(2)} < 2`);
+  if (!((r.fitness ?? 0) >= 2)) miss.push(`Fitness ${r.fitness == null ? '-' : (+r.fitness).toFixed(2)} < 2`);
+  const tv = r.turnover == null ? null : r.turnover * 100;
+  if (tv == null || tv < 15 || tv > 30) miss.push(`换手 ${tv == null ? '-' : tv.toFixed(1) + '%'} 不在 15~30%`);
+  return `<span class="chip" title="${esc(miss.join('；'))}">未达</span>`;
+};
+const dsCell = r => {
+  if (r.type === 'SUPER') return '<span class="chip acc" title="SuperAlpha：选一批已有 alpha 再合成，不直接引用数据字段">合成</span>';
+  if (!r.datasets || !r.datasets.length) return '<span class="muted">只用基础量</span>';
+  return r.datasets.map(d => `<span class="chip${r.atom ? ' ok' : ''}">${esc(d)}</span>`).join(' ');
+};
+async function loadSub(){
+  const qs = new URLSearchParams({q: $('#subQ').value, region: $('#subRegion').value,
+    since: $('#subSince').value, u26: $('#subU26').checked ? 1 : 0, limit: 500});
+  const r = await api('/api/submitted?' + qs);
+  const cur = $('#subRegion').value;
+  $('#subRegion').innerHTML = '<option value="">全部地区</option>' + r.regions.map(k =>
+    `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(k)}</option>`).join('');
+  const a = r.all, v = r.view;
+  $('#subSum').innerHTML = `共 <b>${a.n}</b> 条已提交（${esc(r.meta.since || '')} 起）`
+    + ` · U26 全达标 <b class="${a.u26 ? 'ok' : 'err'}">${a.u26}</b> 条${a.n ? `（${(a.u26 / a.n * 100).toFixed(1)}%）` : ''}`
+    + ` · 单数据集 <b>${a.atom}</b> 条`
+    + ` · Sharpe ≥ 2 有 ${a.sh2} 条、Fitness ≥ 2 有 ${a.fit2} 条、换手 15~30% 有 ${a.tvr} 条`
+    + ` · 平均 Sharpe ${a.sh_avg ?? '-'} / Fitness ${a.fit_avg ?? '-'}`;
+  $('#subCount').textContent = `当前视图 ${v.n} 条，其中 U26 达标 ${v.u26} 条`;
+  table($('#subT'), 'sub', [
+    {k:'submitted',l:'提交日'},
+    {k:'alpha',l:'alpha',f:r=>alphaCell(r.alpha)},
+    {k:'type',l:'类型',f:r=>typeChip(r.type)},
+    {k:'region',l:'地区'},
+    {k:'universe',l:'宇宙',f:r=>esc(r.universe || '-')},
+    {k:'delay',l:'D',n:1,f:r=>r.delay ?? '-'},
+    {k:'sharpe',l:'Sharpe',n:1,f:r=>shCell(r.sharpe)},
+    {k:'fitness',l:'Fitness',n:1,f:r=>`<span class="${(r.fitness ?? 0) >= 2 ? 'ok' : ''}">${f2(r.fitness)}</span>`},
+    {k:'turnover',l:'换手',n:1,f:r=>`<span class="${r.turnover != null && r.turnover >= 0.15 && r.turnover <= 0.30 ? 'ok' : 'muted'}">${pct(r.turnover)}</span>`},
+    {k:'margin_bp',l:'margin bp',n:1,f:r=>f2(r.margin_bp)},
+    {k:'pc',l:'PC',n:1,f:r=>r.pc == null ? '<span class="muted">-</span>' : `<span class="${r.pc <= 0.7 ? 'ok' : 'err'}">${r.pc.toFixed(4)}</span>`,title:r=>'生产相关性（≤0.70 过线）。平台提交后 UI 不再显示，来自 tools/pc_snapshot.py 的本地快照'},
+    {k:'sc',l:'SC',n:1,f:r=>r.sc == null ? '<span class="muted">none</span>' : `<span class="${r.sc <= 0.7 ? 'ok' : 'err'}">${r.sc.toFixed(4)}</span>`,title:r=>'自相关（≤0.70 过线；无撞车时平台显示 none）'},
+    {k:'u26',l:'U26',f:r=>u26Cell(r),v:r=>r.u26 ? 1 : 0},
+    {k:'datasets',l:'数据集',cls:'wrap',f:r=>dsCell(r),title:r=>(r.datasets || []).join(' + ')},
+    {k:'n_fields',l:'字段数',n:1,f:r=>r.n_fields ?? '-'},
+    {k:'fields',l:'用了哪些字段',cls:'expr',f:r=>(r.fields || []).join(', ') || '<span class="muted">-</span>',title:r=>(r.fields || []).join(', ')},
+    {k:'neut',l:'中性化',f:r=>esc(r.neut || '-')},
+    {k:'decay',l:'decay',n:1,f:r=>r.decay ?? '-'},
+    {k:'expr',l:'表达式',cls:'expr',f:r=>esc((r.expr || '').replace(/\n/g, ' | ')),title:r=>r.expr}
+  ], r.rows, '没有匹配的已提交 alpha');
+}
+let subTimer = null;
+['#subQ'].forEach(s => $(s).oninput = () => { clearTimeout(subTimer); subTimer = setTimeout(loadSub, 350); });
+['#subRegion','#subSince','#subU26'].forEach(s => $(s).onchange = loadSub);
+
+/* ── 测过的字段 ── */
+let fTimer = null, fMetaLoaded = false;
+async function loadFields(){
+  const qs = new URLSearchParams({q: $('#fQ').value, region: $('#fRegion').value, dataset: $('#fDs').value, min_sh: $('#fMin').value, only: $('#fOnly').value, hide_model: $('#fHideModel').checked ? 1 : 0, runner: $('#fRunner').value});
+  $('#fCount').textContent = '读取中…';
+  const r = await api('/api/fields?' + qs);
+  if (!fMetaLoaded) { $('#fRegion').innerHTML = '<option value="">全部地区</option>' + r.regions.map(([k, n]) => `<option value="${esc(k)}">${esc(k)} · ${n}</option>`).join(''); fMetaLoaded = true; }
+  const cur = $('#fDs').value; $('#fDs').innerHTML = '<option value="">全部数据集</option>' + r.datasets.map(d => `<option${d === cur ? ' selected' : ''}>${esc(d)}</option>`).join('');
+  $('#fCount').textContent = `匹配 ${r.matched} 个字段（台账共 ${r.total} 个；表格最多显示 600 个）`;
+  const W = Math.max(500, $('#fHist').clientWidth || 800), h = 120, max = Math.max(1, ...r.hist.map(x => x.n)), bw = W / r.hist.length;
+  let svg = `<svg viewBox="0 0 ${W} ${h}" width="100%" height="${h}" role="img" aria-label="最好 Sharpe 分布">`;
+  r.hist.forEach((x, i) => { const bh = (x.n / max) * (h - 30); const col = x.lo >= 1.58 ? 'var(--ok)' : x.lo >= 1.2 || (x.lo >= 1.0 && x.lo + 0.25 > 1.2) ? 'var(--warn)' : 'var(--bar-dim)'; svg += `<rect x="${i*bw+2}" y="${h-18-bh}" width="${bw-4}" height="${bh}" rx="2" fill="${col}"><title>|Sharpe| ${x.lo.toFixed(2)}${i === r.hist.length-1 ? '+' : ' 到 ' + (x.lo + 0.25).toFixed(2)}：${x.n} 个字段</title></rect>`; if (x.n) svg += `<text x="${i*bw+bw/2}" y="${h-22-bh}" text-anchor="middle">${x.n}</text>`; if (i % 2 === 0) svg += `<text x="${i*bw+2}" y="${h-4}">${x.lo.toFixed(1)}</text>`; });
+  $('#fHist').innerHTML = svg + '</svg>';
+  table($('#fT'), 'fields', [
+    {k:'region',l:'地区'},{k:'dataset',l:'数据集'},
+    {k:'field',l:'字段',f:r=>`${esc(r.field)}${r.blacklisted?' <span class="chip err">黑名单</span>':''}${r.model_like?' <span class="chip">model</span>':''}`,title:r=>r.desc||''},
+    {k:'best_alpha',l:'最好的 alpha',f:r=>alphaCell(r.best_alpha, r.src==='traversed_index'?'台账无 id':'-', r.best_mode),title:r=>r.best_alpha?'这个字段 |Sharpe| 最高的那条回测（QUICK 或 FULL）':'只有已遍历台账的汇总，没有 alpha id'},
+    {k:'best_mode',l:'模式',f:r=>modeChip(r.best_mode)},
+    {k:'best_runner',l:'谁跑的',f:r=>runnerChip(r.best_runner),title:r=>'这个字段的回测：'+runnersTip(r.runners)},
+    {k:'type',l:'类型'},{k:'alphas',l:'占用',n:1},{k:'n',l:'测试数',n:1},{k:'seeds',l:'种子 ≥1.2/0.6',n:1,f:r=>r.seeds==null?'<span class="muted">-</span>':r.seeds?`<b>${r.seeds}</b>`:'0'},
+    {k:'passed',l:'Sharpe/Fitness 达标数',n:1,f:r=>r.passed==null?'<span class="muted">-</span>':r.passed?`<b class="ok">${r.passed}</b>`:'0'},
+    {k:'best_sh',l:'最好 Sharpe',n:1,v:r=>Math.abs(r.best_sh||0),f:r=>shCell(r.best_sh)},{k:'best_fit',l:'Fitness',n:1,f:r=>f2(r.best_fit)},{k:'best_tvr',l:'换手',n:1,f:r=>pct(r.best_tvr)},
+    {k:'pc',l:'PC',n:1,f:r=>r.best_alpha?pcCell(r.pc):'<span class="muted">-</span>'},
+    {k:'full_n',l:'FULL 回测数',n:1,f:r=>r.full_n==null?'<span class="muted">-</span>':r.full_n?`<b>${r.full_n}</b>`:'<span class="muted" title="只有 QUICK 回测：PC/SC/sub 都还没法看">0</span>'},
+    {k:'full_alpha',l:'最好的 FULL alpha',f:r=>r.full_alpha?alphaCell(r.full_alpha,'-','FULL'):'<span class="muted">-</span>',title:r=>r.full_alpha?'FULL 回测里 |Sharpe| 最高的那条：要核验 PC/SC 用这条':''},
+    {k:'full_runner',l:'FULL 谁跑的',f:r=>r.full_alpha?runnerChip(r.full_runner):'<span class="muted">-</span>'},
+    {k:'full_sh',l:'FULL Sharpe',n:1,v:r=>Math.abs(r.full_sh||0),f:r=>r.full_alpha?shCell(r.full_sh):'<span class="muted">-</span>'},
+    {k:'full_fit',l:'FULL Fitness',n:1,f:r=>r.full_alpha?f2(r.full_fit):'<span class="muted">-</span>'},
+    {k:'full_tvr',l:'FULL 换手',n:1,f:r=>r.full_alpha?pct(r.full_tvr):'<span class="muted">-</span>'},
+    {k:'full_pc',l:'FULL 的 PC',n:1,f:r=>r.full_alpha?pcCell(r.full_pc):'<span class="muted">-</span>'},
+    {k:'verdict',l:'回测器结论',f:r=>verdChip(r.verdict)},
+    {k:'last',l:'最近',f:r=>tm(r.last)},{k:'src',l:'来源',cls:'expr',title:r=>r.src},{k:'best_expr',l:'最好的表达式',cls:'expr',title:r=>r.best_expr||''}
+  ], r.rows, '没有匹配的字段');
+}
+['#fQ'].forEach(s => $(s).oninput = () => { clearTimeout(fTimer); fTimer = setTimeout(loadFields, 350); });
+['#fRegion','#fDs','#fMin','#fOnly','#fHideModel','#fRunner'].forEach(s => $(s).onchange = loadFields);
+
+/* ── 数据集 ── */
+async function loadDs(){
+  const r = await api('/api/datasets?region=' + $('#dsRegion').value);
+  const cur = $('#dsRegion').value || 'USA';
+  $('#dsRegion').innerHTML = (r.regions || []).map(([k, n]) => `<option value="${esc(k)}"${k === cur ? ' selected' : ''}>${esc(k)} · ${n} 个字段</option>`).join('') || '<option value="USA">USA</option>';
+  $('#dsCount').textContent = `${r.region}：${r.rows.length} 个数据集测过字段（下拉框只列有回测记录的地区）`;
+  table($('#dsT'), 'ds', [
+    {k:'dataset',l:'数据集',f:r=>`<b>${esc(r.dataset)}</b>`},{k:'category',l:'类别'},
+    {k:'tested',l:'已测 / 目录',n:1,f:r=>`<i class="ib dim" style="width:${r.catalog?Math.min(r.tested/r.catalog,1)*60:0}px"></i>${r.tested} / ${r.catalog ?? '?'}`},
+    {k:'seeds',l:'有种子的字段',n:1},{k:'passed',l:'有达标回测的字段',n:1,f:r=>r.passed?`<b class="ok">${r.passed}</b>`:'0'},
+    {k:'best_sh',l:'最好 Sharpe',n:1,v:r=>Math.abs(r.best_sh||0),f:r=>shCell(r.best_sh)},{k:'best_field',l:'最好的字段'},
+    {k:'verdicts',l:'回测器结论',v:r=>Object.values(r.verdicts||{}).reduce((a,b)=>a+b,0),f:r=>Object.entries(r.verdicts||{}).map(([k,n])=>`${verdChip(k)} ${n}`).join(' ')||'<span class="muted">-</span>'},
+    {k:'brief',l:'AI 简报',f:r=>r.brief?'<span class="chip ok">有</span>':r.requested?'<span class="chip warn">待写</span>':'<span class="muted">-</span>'},
+    {k:'last',l:'最近',f:r=>tm(r.last)}
+  ], r.rows, '这个地区还没有测过的字段');
+}
+$('#dsRegion').onchange = loadDs;
+
+/* ── 常用 ── */
+const TASK_DESC = {status:'打印 progress、候选数和近失数', pending:'待写的数据集简报、待 WorkBuddy 复盘的近失种子', validate:'检查 ai/briefs 和 directives 的格式', review:'写 40_analysis/smart_review_今天.md', wd_check:'看守护能否认出主脚本进程（不动手）', read_candidates:'读 sub / 2Y / ladder / PC / SC 和逐年 Sharpe，写 40_analysis/candidate_checks_*.md',
+  lc_validate_sc:'取最近读过 PC 的 8 条，本地 SC 与平台 SC 逐条对比；≥5 条且最大差 ≤0.03 就让回测器改用本地 SC',
+  lc_validate_pc:'下载已知 PC 的 alpha 的 PnL，留一法检验本地估计准不准，写 40_analysis/pc_estimate_validation_*.md',
+  lc_build:'刷新已提交列表，补齐它们的 PnL（本地 SC 要用）',
+  submitted_log:'拉 8-20 至今已提交 alpha 的表达式、字段、Sharpe/Fitness/换手，写 30_runs/submitted_log.jsonl（「已提交」页读它）'};
+const CMDS = [
+  ['启动面板', '.\\py.cmd -u tools\\panel.py --open'],
+  ['启动守护（守护拉起主脚本）', '.\\py.cmd -u tools\\smart_watchdog.py --slots 6'],
+  ['守护自检', '.\\py.cmd tools\\smart_watchdog.py --check'],
+  ['回测器进度', '.\\py.cmd tools\\smart_machine.py --status'],
+  ['读 PC', '.\\py.cmd tools\\pc_read.py <alpha> <alpha>'],
+  ['核验候选', '.\\py.cmd tools\\read_candidates.py <alpha> ...'],
+  ['刷新已提交台账', '.\\py.cmd tools\\submitted_log.py'],
+  ['AI 指令', '.\\py.cmd tools\\smart_ai.py add "{\\"op\\":\\"skip_dataset\\",\\"dataset\\":\\"x\\",\\"reason\\":\\"...\\"}"'],
+  ['跑测试', '.\\py.cmd -m pytest tests\\test_smart_machine.py'],
+];
+let taskTimer = null;
+async function loadTools(){
+  const m = await api('/api/meta');
+  const IDS = {read_candidates: '填 alpha id，空格或换行分隔；留空 = 脚本里的 2 条试跑名单。表格里点「+核验」也会加到这里', lc_validate_sc: '可选：填要对比的 alpha id；留空 = 最近读过 PC 的 8 条'};
+  $('#tasks').innerHTML = Object.entries(m.tasks).map(([k, t]) => `<div class="task"><div class="t">${esc(t)}</div><div class="d">${esc(TASK_DESC[k] || '')}</div>${IDS[k] ? `<textarea id="ids-${k}" placeholder="${esc(IDS[k])}" aria-label="alpha id">${k === 'read_candidates' ? esc(getPick().join(' ')) : ''}</textarea>` : ''}<button class="b" data-task="${k}">运行</button>${k === 'read_candidates' ? ' <button class="b" id="pickClear">清空</button>' : ''}</div>`).join('');
+  $('#tasks').querySelectorAll('textarea#ids-read_candidates').forEach(x => x.oninput = () => localStorage.setItem(PICK_KEY, x.value));
+  const clr = $('#pickClear'); if (clr) clr.onclick = () => setPick([]);
+  $('#tasks').querySelectorAll('button[data-task]').forEach(b => b.onclick = () => runTask(b.dataset.task));
+  $('#docs').innerHTML = Object.entries(m.docs).map(([k, t]) => `<button class="b" data-doc="${k}">${esc(t)}</button>`).join('');
+  $('#docs').querySelectorAll('button').forEach(b => b.onclick = async () => { $('#docTitle').textContent = b.textContent; $('#docOut').textContent = '读取中…'; try { const d = await api('/api/doc?key=' + b.dataset.doc); $('#docOut').textContent = d.text; } catch (e) { $('#docOut').textContent = e.message; } });
+  $('#cmds').innerHTML = CMDS.map(([t, c]) => `<div class="cmd"><span style="width:180px" class="muted">${esc(t)}</span><code>${esc(c)}</code><button class="b" data-c="${esc(c)}">复制</button></div>`).join('');
+  $('#cmds').querySelectorAll('button').forEach(b => b.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(b.dataset.c); b.textContent = '已复制'; setTimeout(() => b.textContent = '复制', 1200); });
+}
+async function runTask(key){
+  const box = document.querySelector('#ids-' + key);
+  const ids = box ? box.value.split(/[\s,，]+/).filter(Boolean) : [];
+  if (key.startsWith('lc_') && !confirm('这个任务会连 BRAIN 下载 PnL / 读相关性（只读，不提交），可能要几分钟到几十分钟。继续？')) return;
+  if (key === 'read_candidates' && !confirm(`核验候选会连 BRAIN（只读，不提交）读 ${ids.length ? ids.length + ' 条：' + ids.join(' ') : '脚本里的 2 条试跑名单（0mPJ981G、zqdkg1VX）'}。PC/SC 没算过的要等平台现算，每条约 1~5 分钟。继续？`)) return;
+  try { const {id} = await post('/api/task', ids.length ? {key, ids} : {key}); pollTask(id); } catch (e) { $('#taskOut').textContent = e.message; }
+}
+async function pollTask(id){
+  clearTimeout(taskTimer);
+  try { const t = await api('/api/task?id=' + encodeURIComponent(id)); $('#taskTitle').textContent = `${t.title} · ${t.running ? '运行中 ' + t.seconds + ' 秒' : (t.rc === 0 ? '完成' : '结束，返回码 ' + t.rc)}`; $('#taskOut').textContent = t.output || '（还没有输出）'; if (t.running) taskTimer = setTimeout(() => pollTask(id), 2000); }
+  catch (e) { $('#taskOut').textContent = e.message; }
+}
+
+/* ── 标签页 ── */
+const LOADERS = {run: loadStatus, cand: loadCand, res: loadRes, sub: loadSub, fields: loadFields, ds: loadDs, tools: loadTools};
+const loaded = {};
+function show(tab){
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  document.querySelectorAll('section[role=tabpanel]').forEach(s => s.classList.toggle('on', s.id === 'tab-' + tab));
+  if (!loaded[tab] || tab === 'run') { loaded[tab] = 1; LOADERS[tab]().catch(e => { const p = document.querySelector('#tab-' + tab); p.insertAdjacentHTML('afterbegin', `<div class="card alert" style="margin-bottom:12px">读取失败：${esc(e.message)}</div>`); }); }
+  history.replaceState(null, '', '?tab=' + tab);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.tab));
+show(new URLSearchParams(location.search).get('tab') || 'run');
+setInterval(() => { if (document.visibilityState === 'visible') { loadStatus().catch(() => {}); if (document.querySelector('#tab-res.on')) loadRes().catch(() => {}); } }, 10000);
+window.addEventListener('resize', () => lastStatus && drawThroughput(lastStatus));
+</script>
+</body>
+</html>

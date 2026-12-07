@@ -1,0 +1,80 @@
+import copy,json,unittest
+from pathlib import Path
+from research_flow.live import compact_research_packet
+class RuntimeContextBudgetTests(unittest.TestCase):
+ def test_real_insiders_audit_omits_only_unreferenced_optional_examples(self):
+  from research_flow.live import build_audit_input
+  x=json.loads((Path(__file__).parent/'fixtures/insiders_audit_oversize.json').read_text())
+  for index,variant in enumerate(x['proposal']['proposal']['variants'],1):
+   part=copy.deepcopy(x['proposal']);part['proposal']['variants']=[variant]
+   part['forum_comparisons']=[m for m in part['forum_comparisons'] if m.get('role')=='control' or m.get('variant_index')==index]
+   for m in part['forum_comparisons']:
+    if m.get('role')!='control':m['variant_index']=1
+   text=build_audit_input(x['context'],part,max_bytes=36000);v=json.loads(text)
+   self.assertLessEqual(len(text.encode()),36000)
+   self.assertEqual(v['research']['proposal'],part['proposal'])
+   self.assertEqual(v['original_input']['relevant_rule_clauses'],x['context']['relevant_rule_clauses'])
+   self.assertEqual(v['original_input']['repair_context']['review_feedback'],x['context']['repair_context']['review_feedback'])
+ def test_real_sc_research_packet_fits_without_losing_rules_or_raw_facts(self):
+  context=json.loads((Path(__file__).parent/'fixtures/tuning_context_oversize.json').read_text());original=copy.deepcopy(context)
+  prompt=compact_research_packet(context)
+  self.assertLessEqual(len(prompt.encode()),36000)
+  value=json.loads(prompt)
+  for key in ('relevant_rule_clauses','historical_source_excerpt','tuning_context','tuning_policy'):
+   self.assertEqual(value[key],original[key])
+  self.assertEqual(value['task_packet']['rule_sources'],original['task_packet']['rule_sources'])
+  self.assertEqual(value['diagnosis']['plan'],original['diagnosis']['plan'])
+
+ def test_only_codex_can_use_bounded_essential_context_fallback(self):
+  import tempfile
+  from research_flow import live
+  from research_flow.model import CodexClient,ModelError
+  self.assertTrue(hasattr(live,'research_context_client'))
+  context={'relevant_rule_clauses':[{'text':'R'*33000}]}
+  client=CodexClient(Path(tempfile.mkdtemp(prefix='brain-context-client-')))
+  selected,prompt,limit=live.research_context_client(client,context)
+  self.assertEqual(limit,36000);self.assertEqual(selected.max_prompt_bytes,36000)
+  self.assertEqual(json.loads(prompt)['relevant_rule_clauses'],context['relevant_rule_clauses'])
+  with self.assertRaises(ModelError):live.research_context_client(object(),context)
+  with self.assertRaises(ModelError):live.research_context_client(client,{'relevant_rule_clauses':[{'text':'R'*37000}]})
+
+ def test_repeated_compaction_preserves_required_variant_fields(self):
+  context={'relevant_rule_clauses':[{'text':'R'*31000}],'forum_references':['F'*2000],'contract':{'variant_schema':{'expr':'full expression','fields':'exact fields','mechanism':'reason','changed_axis':'single axis','falsification':'counterevidence','settings':'optional single setting'}}}
+  first=json.loads(compact_research_packet(context));second=json.loads(compact_research_packet(context))
+  expected={'expr','fields','mechanism','changed_axis','falsification','settings'}
+  self.assertEqual(set(first['contract']['variant_schema']['required']),expected)
+  self.assertEqual(set(second['contract']['variant_schema']['required']),expected)
+
+ def test_output_object_shape_survives_compaction(self):
+  shape={'proposal':{'baseline_expr':'measured expression','variants':[{'expr':'expanded expression','repair_axis':'exact axis'}]}}
+  context={'relevant_rule_clauses':[{'text':'R'*31000}],'forum_references':['F'*2000],'contract':{'output_shape':shape,'settings_output_rule':'only one changed setting; otherwise omit'}}
+  compact=json.loads(compact_research_packet(context))
+  self.assertEqual(compact['contract']['output_shape'],shape)
+  self.assertIn('otherwise omit',compact['contract']['settings_output_rule'])
+
+ def test_single_variant_audit_keeps_full_proposal_and_rules_within_bound(self):
+  from research_flow.live import build_audit_input
+  raw=json.loads((Path(__file__).parent/'fixtures/single_variant_audit_oversize.json').read_text())
+  prompt=build_audit_input(raw['context'],raw['proposal'],max_bytes=36000)
+  self.assertLessEqual(len(prompt.encode()),36000);v=json.loads(prompt)
+  self.assertEqual(v['original_input']['relevant_rule_clauses'],raw['context']['relevant_rule_clauses'])
+  self.assertEqual(v['research']['proposal'],raw['proposal']['proposal'])
+  self.assertEqual(v['research']['parameter_decision'],raw['proposal']['parameter_decision'])
+
+ def test_repair_audit_keeps_previous_rejection_and_every_user_clause(self):
+  from research_flow.live import build_audit_input
+  x=json.loads((Path(__file__).parent/'fixtures/repaired_single_axis_audit.json').read_text())
+  text=build_audit_input(x['context'],x['proposal'],max_bytes=36000);v=json.loads(text)
+  self.assertLessEqual(len(text.encode()),36000)
+  self.assertEqual(v['original_input']['relevant_rule_clauses'],x['context']['relevant_rule_clauses'])
+  self.assertEqual(v['original_input']['repair_context']['review_feedback'],x['context']['repair_context']['review_feedback'])
+  self.assertEqual(v['research']['proposal'],x['proposal']['proposal'])
+
+ def test_theme_audit_keeps_rules_proposal_and_same_field_history(self):
+  from research_flow.live import build_audit_input
+  x=json.loads((Path(__file__).parent/'fixtures/theme_audit_optional_oversize.json').read_text())
+  text=build_audit_input(x['context'],x['proposal'],max_bytes=36000);v=json.loads(text)
+  self.assertLessEqual(len(text.encode()),36000)
+  self.assertEqual(v['original_input']['relevant_rule_clauses'],x['context']['relevant_rule_clauses'])
+  self.assertEqual(v['research']['proposal'],x['proposal']['proposal'])
+  self.assertEqual(v['original_input']['tuning_context']['regional_experience']['examples'],x['context']['tuning_context']['regional_experience']['examples'])
