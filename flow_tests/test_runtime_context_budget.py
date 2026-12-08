@@ -106,3 +106,10 @@ class RuntimeContextBudgetTests(unittest.TestCase):
   self.assertEqual(v['relevant_rule_clauses'],x['relevant_rule_clauses'])
   self.assertEqual(v['repair_context']['review_feedback'],x['repair_context']['review_feedback'])
   self.assertEqual(v['contract']['user_quality_target'],x['contract']['user_quality_target'])
+
+ def test_audit_never_drops_the_actual_previous_experiment(self):
+  from research_flow.live import build_audit_input
+  x=json.loads((Path(__file__).parent/'fixtures/previous_experiment_audit.json').read_text())
+  v=json.loads(build_audit_input(x['context'],x['proposal'],max_bytes=36000))
+  self.assertEqual(v['original_input']['tuning_policy']['previous_experiment'],x['context']['tuning_policy']['previous_experiment'])
+  self.assertEqual(v['research']['proposal'],x['proposal']['proposal'])

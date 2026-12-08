@@ -220,6 +220,7 @@ def build_packet(s,k,tid,max_tokens=8000):
             rule_sources.append({'path':str(p),'digest':hashlib.sha256(p.read_bytes()).hexdigest(),
                                  'required_text':text if name=='AGENTS.md' else '按rule_manifest逐项检索适用规则全文，不以摘要替代'})
     public_task={key:t[key] for key in ('id','key','role','direction','payload')}
+    public_task['payload']={key:t['payload'][key] for key in ('dataset','field','goal','settings','user_mark','source_evidence') if key in t['payload']}
     packet={'rule_sources':rule_sources,'task':public_task,'rules':rules,'rule_manifest':manifest,
             'rule_source':{'path':source['source'],'digest':source['digest']} if source else None,
             'rule_read_requirement':'执行研究前按任务读取相关条款全文；清单不是全文。找不到规则或版本不符则阻塞，不推断通过。', 'fields':k.fields(t['payload'].get('field',''),

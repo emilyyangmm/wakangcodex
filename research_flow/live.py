@@ -117,7 +117,10 @@ def build_audit_input(context,proposal,max_bytes=32000):
     if len(prompt.encode())>max_bytes:
         # Reviewer needs the complete proposal, rules and measurements, not the compiler's duplicate routing/catalogue.
         compact.pop('local_knowledge',None)
-        compact.pop('tuning_policy',None)
+        policy_view=compact.get('tuning_policy')
+        if isinstance(policy_view,dict):
+            # Prior measured outcomes are evidence, not optional routing prose.
+            compact['tuning_policy']={k:policy_view[k] for k in ('stage','previous_experiment') if k in policy_view}
         objective=compact.get('current_user_objective')
         if isinstance(objective,dict):compact['current_user_objective']={k:v for k,v in objective.items() if k in ('user_request',)}
         tuning=compact.get('tuning_context')

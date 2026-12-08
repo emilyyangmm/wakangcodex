@@ -65,6 +65,14 @@ class FlowTests(unittest.TestCase):
         self.assertNotIn('claim_token',after['task'])
         self.assertEqual(before['conservative_token_bound'],after['conservative_token_bound'])
 
+    def test_model_packet_excludes_queue_routing_payload_duplicates(self):
+        from research_flow.knowledge import Knowledge,build_packet
+        tid=self.s.add_task('routing','depth','USA/A',{'goal':'保留真实任务目标','compiler_notes':'x'*20000})
+        p=build_packet(self.s,Knowledge(self.root),tid)
+        self.assertEqual(p['task']['payload']['goal'],'保留真实任务目标')
+        self.assertNotIn('compiler_notes',p['task']['payload'])
+        self.assertIn('compiler_notes',self.s.task(tid)['payload'])
+
     def test_daily_report_idempotent_and_clear_about_no_autonomy(self):
         write_report(self.s,day='2026-12-03');write_report(self.s,day='2026-12-03')
         files=list((self.root/'30_runs/research_flow/reports').glob('*.md'))
