@@ -2,7 +2,7 @@
 
 代码快照包含总调度、独立诊断、研究调优、独立研究审查、执行前审查、回测器、本地SC和提交前核验。正式提交由人工操作。
 
-当前方向HKG/D1；主线5槽、调优1槽，日额度4600和400，仍受账号真实剩余额度约束。普通RA指标初筛Sharpe≥1.58、Fitness≥1.0，双2优选；指标过线不等于全部门禁通过。
+当前方向HKG/D1；主线3槽、调优1槽，日额度4600和400，仍受账号真实剩余额度约束。普通RA指标初筛Sharpe≥1.58、Fitness≥1.0，双2优选；指标过线不等于全部门禁通过。
 
 ## 文件
 
@@ -31,7 +31,7 @@ python3 -m unittest discover -s flow_tests
 以下命令仅在配置和账号准备完成后使用，会请求平台并可能消耗额度；同一计划只启动一个守护。
 
 ```sh
-python3 tools/smart_watchdog.py --name hkg_d1_theme --slots 5 --daily-cap 4600 --secondary --sc-mode local --batch 6
+python3 tools/smart_watchdog.py --name hkg_d1_theme --slots 3 --daily-cap 4600 --secondary --sc-mode local --batch 6
 python3 tools/smart_watchdog.py --name hkg_d1_opt --slots 1 --daily-cap 400 --secondary --sc-mode local --batch 6
 python3 -m research_flow.autopilot --watch
 python3 tools/delivery_watch.py --watch --interval 60 --plans hkg_d1_theme hkg_d1_opt
