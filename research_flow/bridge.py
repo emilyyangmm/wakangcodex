@@ -357,7 +357,10 @@ class Bridge:
   from .live import _result
   decision=_result(reply)
   evidence=self._evidence(manifest['task_id'],'execution-review',{'input':compact,'output':decision,'transport_verified':reply.get('transport_verified') is True})
-  if reply.get('transport_verified') is not True or decision.get('approve') is not True or decision.get('blocking_issues')!=[] or not all((decision.get('checks') or {}).get(k) is True for k in ('metadata','mechanism','rules','dedup','forum')):raise Blocked('EXECUTION_REVIEW','独立执行审查未通过：'+str(decision.get('note','未明确通过'))[:400])
+  if reply.get('transport_verified') is not True or decision.get('approve') is not True or decision.get('blocking_issues')!=[] or not all((decision.get('checks') or {}).get(k) is True for k in ('metadata','mechanism','rules','dedup','forum')):
+   blockers=decision.get('blocking_issues')
+   reason='；'.join(str(x) for x in blockers) if isinstance(blockers,list) and blockers else str(decision.get('note','未明确通过'))
+   raise Blocked('EXECUTION_REVIEW','独立执行审查未通过：'+reason[:500])
   return evidence
  def publish(self,tid):
   self._authorize(tid)

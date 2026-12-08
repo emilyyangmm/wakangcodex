@@ -51,3 +51,10 @@ class DatasetSupplyTests(unittest.TestCase):
   result=supply.tick(self.plan,{},self.settings)
   self.assertEqual(result['status'],'READY');self.assertTrue(self.calls)
   self.assertTrue(result['fields'][0]['field'].endswith('_new'))
+
+ def test_identifiers_are_not_numeric_seed_fields(self):
+  from tools.dataset_supply import primary_signal_field
+  self.assertFalse(primary_signal_field('mdl50_bk_adr_ticker'))
+  self.assertFalse(primary_signal_field('insd5_nm_kor'))
+  self.assertTrue(primary_signal_field('business_model_clarity_score_4'))
+  self.assertTrue(primary_signal_field('creditworthiness_letter_rating_numeric_main'))

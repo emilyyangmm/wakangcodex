@@ -552,6 +552,9 @@ class SmartMachine:
 
     def _skip_reason(self, field, free=False):
         """返回跳过原因（None = 可以开）。free=True 时按免费池的宽松阈值判库干涸。"""
+        from dataset_supply import primary_signal_field
+        if not primary_signal_field(field['field']):
+            return 'IDENTIFIER_NOT_NUMERIC_SEED'
         if field["field"] in wave.load_blacklist():
             return "BLACKLIST"
         if field["field"] in self.ai["exclude_fields"]:
@@ -1576,7 +1579,7 @@ class SmartMachine:
                 continue
             if not paid_ok and not job["free"]:
                 continue
-            rank = (P.STAGE_PRIORITY.get(job["stage"], 9), index)
+            rank = (P.STAGE_PRIORITY.get(job["stage"], 9), int(job['free']) if paid_ok else 0, index)
             if best is None or rank < best[0]:
                 best = (rank, jid)
         if best:
@@ -1856,14 +1859,14 @@ class SmartMachine:
                 if jid is None:
                     break
             else:
-                ranked = sorted(((P.STAGE_PRIORITY.get(self.jobs[j]["stage"], 9), i, j)
+                ranked = sorted(((P.STAGE_PRIORITY.get(self.jobs[j]["stage"], 9), int(self.jobs[j]['free']), i, j)
                                  for i, j in enumerate(self.state["pending"])
                                  if j not in self.state["solo"] and self._compat_key(self.jobs[j]) == key
                                  and self._theme_job_allowed(self.jobs[j])
                                  and (self.jobs[j]["free"] or paid < paid_left)))
                 if not ranked:
                     break
-                jid = ranked[0][2]
+                jid = ranked[0][3]
                 self.state["pending"].remove(jid)
             job = self.jobs[jid]
             if self.results.get(jid, {}).get("status") in P.TERMINAL:

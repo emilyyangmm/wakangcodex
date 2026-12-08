@@ -30,6 +30,7 @@ class Coordinator:
    CREATE TABLE IF NOT EXISTS source_review_health(lineage TEXT PRIMARY KEY,direction TEXT,rejections INTEGER,cool_until REAL);
    CREATE TABLE IF NOT EXISTS source_review_outcomes(task INTEGER PRIMARY KEY,state TEXT);
    CREATE TABLE IF NOT EXISTS source_admission(task INTEGER PRIMARY KEY,kind TEXT,reason TEXT,checked REAL);
+   CREATE TABLE IF NOT EXISTS theme_admission(scope TEXT PRIMARY KEY,checked REAL,reason TEXT NOT NULL);
   ''')
  def _model_health(self):
   row=self.s.con.execute("SELECT value FROM config WHERE key='model_health'").fetchone()
@@ -97,9 +98,9 @@ class Coordinator:
  def _recover_compiler_sources(self):
   """Recover a small number of technical compiler failures, never economic rejections."""
   version='typed-axis-shape-v1';created=[]
-  active=self.s.con.execute("SELECT count(*) FROM tasks WHERE state IN ('QUEUED','RUNNING','REVIEW_PENDING') AND json_extract(payload,'$.compiler_recovery_version')=?",(version,)).fetchone()[0]
+  active=self.s.con.execute("SELECT count(*) FROM tasks WHERE state IN ('QUEUED','RUNNING','REVIEW_PENDING') AND json_extract(payload,'$.compiler_recovery_version')=? AND json_extract(payload,'$.bridge_target_plan')=?",(version,self.bridge.plan)).fetchone()[0]
   if active>=2:return created
-  reasons=('proposal object required','each variant must reference a diagnosed repair axis','research context exceeds budget','research essential context exceeds','audit essential evidence exceeds')
+  reasons=('proposal object required','each variant must reference a diagnosed repair axis','missing repair axis is ambiguous; cannot infer','research context exceeds budget','research essential context exceeds','audit essential evidence exceeds')
   state=read(self.bridge.run/'state.json',{}) or {};blacklist=set();path=self.root/'foundation/blacklist.txt'
   if path.exists():blacklist={x.split('#')[0].strip() for x in path.read_text().splitlines() if x.split('#')[0].strip()}
   from tools.jobkey import job_key
@@ -114,6 +115,7 @@ class Coordinator:
    if not any(x in why for x in reasons):continue
    raw,error=read_source(self.s,task);base=raw.get('base') or {}
    settings={**(raw.get('settings') or {}),**(base.get('settings') or {}),**(p.get('settings') or {}),'simulationMode':'FULL'}
+   if settings.get('region')!=self.config.get('region','USA'):continue
    if error or base.get('alpha') in excluded or not classify(raw)['user_quality']['has_signal'] or local_admission(task,raw,settings,state,blacklist):continue
    cool=self.s.con.execute('SELECT max(cool_until) FROM source_review_health WHERE lineage=? OR direction=?',(self._source_lineage(task),task['direction'])).fetchone()[0] or 0
    if cool>self.clock():continue
@@ -266,6 +268,24 @@ class Coordinator:
   # Compatibility for read-only callers; production uses the admitted selection below.
   candidates=self._research_candidates()
   return candidates[0][1]['id'] if candidates else None
+ def _theme_admission(self,field,settings,can_probe):
+  """Share bounded negative probes across tasks, never infer a positive pass."""
+  from tools.theme_catalog import load_catalog
+  def scope_key():
+   tid=(load_catalog(self.root,settings).get('theme') or {}).get('id')
+   return encode([tid,field,{k:settings.get(k) for k in ('instrumentType','region','universe','delay')}]) if tid else None
+  key=scope_key()
+  prior=self.s.con.execute('SELECT checked,reason FROM theme_admission WHERE scope=?',(key,)).fetchone() if key else None
+  if prior:
+   ttl=3600 if prior['reason']=='WAIT_THEME_FIELD' else 300
+   if 0<=self.clock()-prior['checked']<ttl:return prior['reason'],False
+  if not can_probe:return 'WAIT_THEME_METADATA_BUDGET',False
+  try:reason=None if self.bridge.platform.theme_field(field,settings) else 'WAIT_THEME_FIELD'
+  except (ValueError,OSError):reason='WAIT_THEME_METADATA'
+  key=scope_key()  # Official refresh can change the active theme.
+  if key and reason:
+   with self.s.con:self.s.con.execute('INSERT OR REPLACE INTO theme_admission VALUES(?,?,?)',(key,self.clock(),reason))
+  return reason,True
  def _select_research_task(self):
   self._sync_source_reviews();self._selection_wait='WAIT_RESEARCH_SOURCE'
   state=read(self.bridge.run/'state.json',{}) or {};blacklist=set()
@@ -300,15 +320,10 @@ class Coordinator:
    if not reason and (read(self.bridge.run/'plan.json',{}) or {}).get('theme_required'):
     from tools.theme_catalog import allows
     if not allows(self.root,settings,[task['payload']['field']],self.clock()):
-     prior=self.s.con.execute('SELECT reason,checked FROM source_admission WHERE task=?',(task['id'],)).fetchone()
-     if checked_theme>=1:
-      self._selection_wait='WAIT_THEME_METADATA_BUDGET';continue
-     if prior and prior['reason'] in ('WAIT_THEME_FIELD','WAIT_THEME_METADATA') and self.clock()-prior['checked']<300:
-      self._selection_wait=prior['reason'];continue
-     else:
-      checked_theme+=1
-      try:reason=None if self.bridge.platform.theme_field(task['payload']['field'],settings) else 'WAIT_THEME_FIELD'
-      except (ValueError,OSError):reason='WAIT_THEME_METADATA'
+     reason,probed=self._theme_admission(task['payload']['field'],settings,checked_theme<1)
+     checked_theme+=int(probed)
+     if not probed and reason:
+      self._selection_wait=reason;continue
    with self.s.con:self.s.con.execute('INSERT OR REPLACE INTO source_admission VALUES(?,?,?,?)',(task['id'],info['kind'],reason,self.clock()))
    if reason:self._selection_wait=reason;continue
    if info.get('alpha'):
@@ -328,7 +343,7 @@ class Coordinator:
    goal=('仅针对当前baseline alpha原始明确失败项做单变量修复：'+encode(info['fails'])) if kind=='QUALITY_REPAIR' else '这是有信号字段的新机制探索，不是已确认失败修复。SC/PC待核不得说成超限，不据未知读数调参。'
    if amplification:
     kind='SIGNAL_AMPLIFICATION'
-    goal='主任务是把已测强信号放大，优选目标Sharpe>=2且Fitness>=2；普通RA达到1.58/1.0且完成全部门禁也可列可提交。当前到双2的差距：'+encode(info['user_quality']['gap_values'])+'；双2是优选，不是全部候选的交付硬线。按字段经济语义先提出1条完整且有证据支持的定向变体，有依据可增至3条，不为凑两个方向猜字段；旧反馈中的数量要求已取消。解释修复卡点、代价及否定条件；姓名或标识编码不能当数值信号排名放大，事件机制须有可核验依据。未知SC/PC保持待核，不据其调参。'
+    goal='放大真实信号，双2优选，普通RA1.58/1.0与完整门禁不降线；到双2差距：'+encode(info['user_quality']['gap_values'])+'。按字段语义首选1条完整变体，有依据最多3条；不为凑数量猜字段。说明主卡点、代价和否定条件；姓名/标识不作数值信号。未知SC/PC不据其调参。'
    if p.get('switch_hypothesis'):goal+=' 已连续两轮无质量进步，本轮必须换经济假设或信号提取结构；不能只换窗口或参数。'
    mark=info.get('user_mark') or {}
    if mark.get('color')=='PURPLE':goal+=' 用户标紫：优先把换手调到15%至30%，说明换手变化与Sharpe/Fitness/margin的权衡；不要仅为入带损害信号。这是调优目标，不是所有RA的通用硬门禁。'

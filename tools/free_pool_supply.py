@@ -58,6 +58,8 @@ class FreeSupply:
    added=[];verified=set()
    for r in rows:
     f=r.get('id');cov=r.get('coverage');count=r.get('alphaCount')
+    from tools.dataset_supply import primary_signal_field
+    if not primary_signal_field(f):continue
     if not f or f in excluded or isinstance(count,bool) or count!=0:continue
     if (r.get('dataset') or {}).get('id')!=ds or r.get('type') not in ('MATRIX','VECTOR'):continue
     if not isinstance(cov,(int,float)) or not .5<=cov<=1:continue

@@ -127,6 +127,10 @@ class BridgeTests(unittest.TestCase):
  def test_execution_review_rejects(self):
   self.bridge.reviewer.complete=lambda *a,**k:{'transport_verified':True,'data':{'approve':False,'note':'unresolved point in time'}}
   with self.assertRaises(Blocked):self.bridge.publish(self.tid)
+ def test_execution_rejection_reports_actual_blockers_for_repair(self):
+  self.bridge.reviewer.complete=lambda *a,**k:{'transport_verified':True,'data':{'approve':False,'checks':{'mechanism':False},'blocking_issues':['denominator zero risk must be handled'],'note':'general review summary'}}
+  with self.assertRaises(Blocked) as ctx:self.bridge.publish(self.tid)
+  self.assertIn('denominator zero risk',str(ctx.exception))
  def test_no_quota_means_wait_without_queue(self):
   p=self.root/'30_runs/smart_opt/state.json';d=json.loads(p.read_text());day=self.bridge.quota_day();d['counters']['paid'][day]=400;p.write_text(encode(d))
   with self.assertRaises(Blocked) as ctx:self.bridge.publish(self.tid)

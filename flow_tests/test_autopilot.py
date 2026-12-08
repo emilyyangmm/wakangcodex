@@ -149,6 +149,46 @@ class CompilerRecoveryTests(unittest.TestCase):
   self.assertTrue(hasattr(c,'_recover_compiler_sources'))
   first=c._recover_compiler_sources();second=c._recover_compiler_sources();self.assertEqual(len(first),1);self.assertEqual(second,[])
   child=self.s.task(first[0]);self.assertEqual(child['state'],'QUEUED');self.assertEqual(child['payload']['compiler_retry_of'],self.tid)
+ def test_other_plan_recoveries_do_not_block_this_plan(self):
+  self.blocked();parent=self.s.task(self.tid)
+  for n in range(2):self.s.add_task('foreign-recovery-'+str(n),'depth',parent['direction'],dict(parent['payload'],compiler_recovery_version='typed-axis-shape-v1',bridge_target_plan='other'))
+  c=Coordinator(self.s,{'enabled':True,'target_plan':'opt'},Platform(),Reviewer(),clock=lambda:self.now)
+  self.assertEqual(len(c._recover_compiler_sources()),1)
+ def test_recovery_does_not_retarget_a_different_region(self):
+  self.blocked();c=Coordinator(self.s,{'enabled':True,'target_plan':'opt','region':'HKG'},Platform(),Reviewer(),clock=lambda:self.now)
+  self.assertEqual(c._recover_compiler_sources(),[])
+ def test_missing_axis_format_gets_bounded_recovery(self):
+  self.blocked("missing repair axis is ambiguous; cannot infer");c=Coordinator(self.s,{"enabled":True,"target_plan":"opt"},Platform(),Reviewer(),clock=lambda:self.now)
+  self.assertEqual(len(c._recover_compiler_sources()),1);self.assertEqual(c._recover_compiler_sources(),[])
  def test_semantic_or_unknown_failures_are_not_automatically_retried(self):
   self.blocked('economic hypothesis contradicted by observed results');c=Coordinator(self.s,{'enabled':True,'target_plan':'opt'},Platform(),Reviewer(),clock=lambda:self.now)
   self.assertTrue(hasattr(c,'_recover_compiler_sources'));self.assertEqual(c._recover_compiler_sources(),[])
+
+class SharedThemeAdmissionTests(unittest.TestCase):
+ setUp=Fixtures.BridgeTests.setUp
+ proposal=Fixtures.BridgeTests.proposal
+ coordinator=AutopilotTests.coordinator
+ def test_theme_negative_is_shared_by_field_scope_and_expires(self):
+  from tools.theme_catalog import save_catalog
+  st={'region':'HKG','universe':'TOP800','delay':1,'instrumentType':'EQUITY'}
+  save_catalog(self.root,st,{'at':self.now,'theme':{'id':'A'},'fields':{}})
+  c=self.coordinator();calls=[];c.bridge.platform.theme_field=lambda field,settings:(calls.append((field,settings['universe'])) or False)
+  self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_FIELD',True))
+  self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_FIELD',False))
+  self.assertEqual(len(calls),1)
+  self.assertEqual(c._theme_admission('other',st,False),('WAIT_THEME_METADATA_BUDGET',False))
+  self.now+=3601
+  self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_FIELD',True))
+  save_catalog(self.root,st,{'at':self.now,'theme':{'id':'B'},'fields':{}})
+  self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_FIELD',True))
+  self.assertEqual(len(calls),3)
+ def test_theme_probe_error_is_not_cached_as_ineligibility(self):
+  from tools.theme_catalog import save_catalog
+  st={'region':'HKG','universe':'TOP800','delay':1,'instrumentType':'EQUITY'}
+  save_catalog(self.root,st,{'at':self.now,'theme':{'id':'A'},'fields':{}})
+  c=self.coordinator();calls=[]
+  def fail(*args):calls.append(1);raise OSError('temporary')
+  c.bridge.platform.theme_field=fail
+  self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_METADATA',True))
+  self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_METADATA',False))
+  self.now+=301;c._theme_admission('f',st,True);self.assertEqual(len(calls),2)

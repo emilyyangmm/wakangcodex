@@ -33,6 +33,16 @@ class ThemeCatalogTests(unittest.TestCase):
   picked=m._take_group(6,100)
   self.assertEqual([x['job'] for x in picked],['known']);self.assertEqual(m.state['pending'],['unknown'])
 
+class PendingPriorityTests(unittest.TestCase):
+ def test_paid_discovery_precedes_free_supplement_at_same_stage(self):
+  import sys
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+  import smart_machine as M
+  m=object.__new__(M.SmartMachine);m.plan={'theme_required':False};m.state={'pending':['free','paid']}
+  m.jobs={n:{'free':n=='free','stage':'FIRST'} for n in ('free','paid')}
+  self.assertEqual(m._next_pending(True),'paid')
+  self.assertEqual(m._next_pending(False),'free')
+
 class ThemeVerifierColdStartTests(unittest.TestCase):
  def test_theme_preflight_initializes_client_before_refresh(self):
   from research_flow.bridge import PlatformVerifier

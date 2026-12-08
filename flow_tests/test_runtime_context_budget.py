@@ -78,3 +78,31 @@ class RuntimeContextBudgetTests(unittest.TestCase):
   self.assertEqual(v['original_input']['relevant_rule_clauses'],x['context']['relevant_rule_clauses'])
   self.assertEqual(v['research']['proposal'],x['proposal']['proposal'])
   self.assertEqual(v['original_input']['tuning_context']['regional_experience']['examples'],x['context']['tuning_context']['regional_experience']['examples'])
+
+ def test_longer_live_proposals_keep_actionable_evidence_in_audit(self):
+  from research_flow.live import build_audit_input
+  for tid in (1281,1282):
+   x=json.loads((Path(__file__).parent/f'fixtures/audit_overflow_{tid}.json').read_text())
+   text=build_audit_input(x['context'],x['proposal'],max_bytes=36000);v=json.loads(text)
+   self.assertLessEqual(len(text.encode()),36000)
+   for k in ('proposal','known_limits','parameter_decision','hypothesis'):
+    self.assertEqual(v['research'][k],x['proposal'][k])
+   self.assertEqual(v['original_input']['relevant_rule_clauses'],x['context']['relevant_rule_clauses'])
+
+ def test_execution_repair_research_keeps_feedback_and_prior_formulas(self):
+  x=json.loads((Path(__file__).parent/'fixtures/execution_repair_research_context.json').read_text())
+  text=compact_research_packet(x);v=json.loads(text)
+  self.assertLessEqual(len(text.encode()),36000)
+  self.assertEqual(v['relevant_rule_clauses'],x['relevant_rule_clauses'])
+  self.assertEqual(v['repair_context']['review_feedback'],x['repair_context']['review_feedback'])
+  old=x['repair_context']['prior_proposal']['proposal'];new=v['repair_context']['prior_proposal']['proposal']
+  self.assertEqual(new['baseline_expr'],old['baseline_expr'])
+  self.assertEqual([a['expr'] for a in new['variants']],[a['expr'] for a in old['variants']])
+
+ def test_repair_target_deduplicates_only_matching_quality_contract(self):
+  x=json.loads((Path(__file__).parent/'fixtures/execution_repair_research_context_v2.json').read_text())
+  v=json.loads(compact_research_packet(x))
+  self.assertLessEqual(len(json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()),36000)
+  self.assertEqual(v['relevant_rule_clauses'],x['relevant_rule_clauses'])
+  self.assertEqual(v['repair_context']['review_feedback'],x['repair_context']['review_feedback'])
+  self.assertEqual(v['contract']['user_quality_target'],x['contract']['user_quality_target'])

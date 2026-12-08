@@ -3,6 +3,10 @@ import json,math,re,sqlite3
 from pathlib import Path
 from datetime import datetime
 
+def primary_signal_field(name):
+ """Raw security identifiers are not numeric seeds; auxiliary use is separate."""
+ return bool(name and name!='insd5_nm_kor' and not re.search(r'(?:^|_)(?:ticker|isin|cusip|sedol|company_name|security_name|currency_code|timestamp)$',name,re.I))
+
 def selection_key(field):
  created=field.get('created')
  try:stamp=datetime.fromisoformat(created.replace('Z','+00:00')).timestamp()
@@ -77,7 +81,7 @@ class DatasetSupply:
     name=f.get('id','');cov=f.get('coverage');count=f.get('alphaCount')
     if theme_required and not allows(self.root,settings,[name],now):continue
     if re.search(r'(?:^|_)news(?:_|$)',name,re.I) or re.search(r'\bnews\b',f.get('description',''),re.I):continue
-    if not name or re.search(r'timestamp|identifier|currency_code|(?:^|_)date(?:_|$)',name,re.I) or name in ai.get('exclude_fields',{}):continue
+    if not primary_signal_field(name) or re.search(r'timestamp|identifier|currency_code|(?:^|_)date(?:_|$)',name,re.I) or name in ai.get('exclude_fields',{}):continue
     if (f.get('dataset') or {}).get('id')!=ds or f.get('type') not in ('MATRIX','VECTOR'):continue
     if (f.get('region'),f.get('universe'),f.get('delay'))!=('HKG','TOP800',1):continue
     if type(cov) not in (int,float) or not math.isfinite(cov) or not .5<=cov<=1 or type(count) is not int or count<0:continue

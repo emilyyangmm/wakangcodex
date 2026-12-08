@@ -162,6 +162,12 @@ def build_audit_input(context,proposal,max_bytes=32000):
             if isinstance(regional,dict):regional.pop('counts',None)
             compact['optional_audit_context_omitted']='可选目录省略。'
             prompt=json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+    if len(prompt.encode())>max_bytes and 'summary' in research:
+        # Approval covers the complete executable proposal, not its narrative
+        # recap. Retain hypotheses, limitations, parameter decisions and facts.
+        research.pop('summary')
+        research['summary_scope']='叙述摘要未附、不作批准依据；审核完整proposal、假设、限制、参数决策和实测。'
+        prompt=json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(',',':'))
     if len(prompt.encode())>max_bytes:raise ModelError('audit essential evidence exceeds 32KB bound; rules retained; bytes='+str(len(prompt.encode())))
     for ref,source in zip(compact['forum_references'],context.get('forum_references',[])):
         body=source.get('body_excerpt','')
@@ -262,6 +268,28 @@ def compact_research_packet(context,max_bytes=32000):
         objective.pop('requirements_ref',None)
         if objective.get('research_role')=='研究Agent仍只读提出方案；真实执行由总调度交给现有回测器。':
             objective.pop('research_role');objective['role_ref']='execution_policy'
+        quality=objective.get('user_delivery_target') or {};target=contract.get('user_quality_target') or {}
+        if quality and all(quality.get(k)==target.get(k) for k in ('sharpe','fitness','preferred')):
+            # The complete user clauses and task goal stay in this same packet.
+            # Do not repeat the generated prose/quality summary a second time.
+            for key in ('goal','priority','user_delivery_target'):objective.pop(key,None)
+            objective['constraints_ref']='contract'
+    if len(json.dumps(context,ensure_ascii=False,separators=(',',':')).encode())>36000:
+        repair=context.get('repair_context')
+        if isinstance(repair,dict):
+            old=(repair.get('prior_proposal') or {}).get('proposal')
+            if isinstance(old,dict):
+                # Previous narrative is not a current instruction. Keep exactly
+                # what was proposed and the actual independent rejection.
+                repair['prior_proposal']={'proposal':{'baseline_expr':old.get('baseline_expr'),
+                    'variants':[{k:v for k,v in row.items() if k in ('expr','fields','settings','changed_axis','repair_axis')} for row in old.get('variants',[])]}}
+                repair['prior_proposal_scope']='仅附旧公式、字段及设置；旧叙述未附，以完整review_feedback纠偏。'
+        tuning=context.get('tuning_context')
+        if isinstance(tuning,dict):
+            for key in ('history','submitted_examples'):
+                if not tuning.get(key):tuning.pop(key,None)
+            regional=tuning.get('regional_experience')
+            if isinstance(regional,dict):regional.pop('counts',None)
     return json.dumps(context,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
 
 
