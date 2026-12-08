@@ -32,7 +32,9 @@ class DatasetSupply:
  def save(self):
   self.path.parent.mkdir(parents=True,exist_ok=True);tmp=self.path.with_suffix('.pending');tmp.write_text(json.dumps(self.data,ensure_ascii=False,indent=2,allow_nan=False));tmp.replace(self.path)
  def ack(self,ds):
-  self.data['datasets'][ds].update(status='LIVE_PREPARED',prepared_at=self.clock());self.data.pop('pending',None);self.save()
+  entry=self.data['datasets'][ds]
+  entry.update(status='LIVE_PREPARED',prepared_at=self.clock(),prepared_batches=entry.get('prepared_batches',0)+1,next_at=self.clock()+90)
+  self.data.pop('pending',None);self.save()
  def tick(self,plan,state,settings):
   if not (plan.get('coverage_campaign') or {}).get('enabled'):return {'status':'DISABLED'}
   if (settings.get('region'),settings.get('universe'),settings.get('delay'),settings.get('instrumentType'))!=('HKG','TOP800',1,'EQUITY'):return {'status':'SCOPE'}
@@ -64,15 +66,21 @@ class DatasetSupply:
    # Historical non-theme preparation cannot certify today's theme pool.
    prepared={ds for ds,v in self.data['datasets'].items() if v.get('status')=='LIVE_PREPARED' and v.get('theme_id')==theme_id}
   category_counts={cat:sum(catalog.get(ds)==cat for ds in prepared) for cat in set(catalog.values())}
-  eligible=[ds for ds in catalog if ds not in prepared and (self.data['datasets'].get(ds,{}).get('next_at',0)<=now or (theme_required and self.data['datasets'].get(ds,{}).get('theme_id')!=theme_id))]
+  breadth=bool(plan.get('breadth_mode'))
+  eligible=[ds for ds in catalog if (breadth or ds not in prepared) and (self.data['datasets'].get(ds,{}).get('next_at',0)<=now or (theme_required and self.data['datasets'].get(ds,{}).get('theme_id')!=theme_id))]
   self.data.update(at=now,eligible_catalog_datasets=len(catalog),represented_datasets=len(set(catalog)&prepared),
    limits='represented仅指已准备字段；有效测试与收益信号须查真实回测记录，旧目录不是实时权限证明。')
   if not eligible:
    self.data['next_at']=now+300;self.save();return {'status':'WAIT_UNCOVERED_DATASET'}
-  ds=min(eligible,key=lambda ds:(category_counts[catalog[ds]],self.data['datasets'].get(ds,{}).get('at',0),ds))
+  ds=min(eligible,key=lambda ds:((self.data['datasets'].get(ds,{}).get('prepared_batches',int(ds in prepared)) if breadth else 0),category_counts[catalog[ds]],self.data['datasets'].get(ds,{}).get('at',0),ds))
+  prior=self.data['datasets'].get(ds,{})
+  seen={f.get('field') for f in plan.get('fields',[]) if f.get('dataset')==ds} if breadth else set()
+  if breadth:seen|={f.get('field') for f in [*state.get('families',{}).values(),*state.get('closed',{}).values()] if f.get('dataset')==ds}
+  offsets=dict(prior.get('offsets') or {});more=False
   rows=[];tier='SWEET_COUNT_COVERAGE'
   for sweet in (True,False):
-   params=dict(instrumentType='EQUITY',region='HKG',universe='TOP800',delay=1,limit=50,offset=0);params['dataset.id']=ds
+   page='sweet' if sweet else 'explore';offset=offsets.get(page,0) if breadth else 0
+   params=dict(instrumentType='EQUITY',region='HKG',universe='TOP800',delay=1,limit=50,offset=offset);params['dataset.id']=ds
    if theme_required:params['theme']='true'
    if sweet:params.update({'alphaCount>':0,'alphaCount<':21,'coverage>':.9})
    response=self.client.get('https://api.worldquantbrain.com/data-fields',params=params,retries=0)
@@ -86,6 +94,7 @@ class DatasetSupply:
     record_fields(self.root,settings,candidates,now,theme_requested=True)
    for f in candidates:
     name=f.get('id','');cov=f.get('coverage');count=f.get('alphaCount')
+    if name in seen:continue
     if theme_required and not allows(self.root,settings,[name],now):continue
     if re.search(r'(?:^|_)news(?:_|$)',name,re.I) or re.search(r'\bnews\b',f.get('description',''),re.I):continue
     if not primary_signal_field(name) or re.search(r'timestamp|identifier|currency_code|(?:^|_)date(?:_|$)',name,re.I) or name in ai.get('exclude_fields',{}):continue
@@ -95,10 +104,13 @@ class DatasetSupply:
     if sweet and not (1<=count<=20 and cov>=.9):continue
     rows.append(dict(field=name,dataset=ds,type=f['type'],alphas=count,coverage=cov,users=f.get('userCount'),created=f.get('dateCreated'),category=catalog[ds],source='hkg_dataset_coverage',live_verified_at=now,
      arc_partner_regions=partner_regions(self.root,name,ds,f['type']),arc_intersection_status='LOCAL_CATALOG_HINT_ONLY',selection_policy='SWEET_NEW_BLUE_ARC_V1'))
+   if breadth and not rows:
+    total=payload.get('count');has_more=type(total) is int and offset+50<total
+    offsets[page]=offset+50 if has_more else 0;more=more or has_more
    if rows:break
    tier='LIMITED_EXPLORATION'
   rows=sorted(rows,key=selection_key)[:2]
-  self.data['datasets'][ds]={'status':'READY' if rows else 'NO_VALID_FIELDS_ON_PAGES','at':now,'next_at':now+21600,'category':catalog[ds],'tier':tier,'theme_id':theme_id}
+  self.data['datasets'][ds]={**prior,'status':'READY' if rows else 'PAGE_CONTINUE' if more else 'NO_VALID_FIELDS_ON_PAGES','at':now,'next_at':now+(90 if breadth and more else 21600),'category':catalog[ds],'tier':tier,'theme_id':theme_id,'offsets':offsets,'prepared_batches':prior.get('prepared_batches',int(ds in prepared))}
   self.data['next_at']=now+90
   proof=self.path.parent/(ds+'-'+str(int(now))+'.json');proof.parent.mkdir(parents=True,exist_ok=True);proof.write_text(json.dumps({'at':now,'dataset':ds,'tier':tier,'fields':rows,'scope':settings},ensure_ascii=False,indent=2))
   if rows:self.data['pending']={'dataset':ds,'fields':rows,'tier':tier,'evidence':str(proof),'theme_id':theme_id}

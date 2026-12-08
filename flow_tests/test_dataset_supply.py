@@ -71,3 +71,20 @@ class DatasetSupplyTests(unittest.TestCase):
   old.tick(self.plan,{},self.settings)
   original=json.loads((self.root/'30_runs/dataset_supply/hkg_top800_d1.json').read_text())
   self.assertEqual(original['marker'],'old');self.assertNotEqual(old.path.name,'hkg_top800_d1.json')
+ def test_breadth_revisits_prepared_dataset_and_skips_already_planned_fields(self):
+  self.plan['allowed_categories']=['fundamental'];self.plan['breadth_mode']=True
+  supply=DatasetSupply(self.root,self.client,lambda:self.now);a=supply.tick(self.plan,{},self.settings);supply.ack(a['dataset'])
+  self.plan['fields']=a['fields'];self.now+=91
+  b=supply.tick(self.plan,{},self.settings)
+  self.assertEqual(b['status'],'READY');self.assertEqual(b['dataset'],'a')
+  self.assertFalse({f['field'] for f in a['fields']} & {f['field'] for f in b['fields']})
+ def test_breadth_empty_first_page_moves_to_next_page(self):
+  self.plan.update(breadth_mode=True,allowed_categories=['fundamental'])
+  self.plan['fields']=[{'field':'a_score'+str(i),'dataset':'a'} for i in range(4)]
+  calls=[]
+  def get(url,params,**kw):
+   calls.append(params['offset']);offset=params['offset']
+   return SimpleNamespace(status_code=200,headers={},json=lambda:{'count':100,'results':[{'id':'a_score'+str(i+offset),'dataset':{'id':'a'},'region':'HKG','universe':'TOP800','delay':1,'type':'MATRIX','alphaCount':3,'coverage':.95} for i in range(4)]})
+  self.client.get=get;supply=DatasetSupply(self.root,self.client,lambda:self.now)
+  supply.tick(self.plan,{},self.settings);self.now+=91;supply.tick(self.plan,{},self.settings)
+  self.assertIn(50,calls)

@@ -1803,9 +1803,20 @@ class SmartMachine:
     def _open_free(self):
         names = ({f["field"] for f in self._active()} | {c.get("field") for c in self.state["closed"].values()}
                  | set(self.state["free_opened"]))
-        while self.state["free_cursor"] < len(self.free_queue):
-            field = self.free_queue[self.state["free_cursor"]]
-            self.state["free_cursor"] += 1
+        breadth = bool(self.plan.get('breadth_mode'))
+        indices = list(range(self.state['free_cursor'], len(self.free_queue)))
+        if breadth:
+            counts = defaultdict(int)
+            for f in self.state.get('families', {}).values():
+                if f.get('campaign_id') == self.plan.get('campaign_id'):
+                    counts[f['dataset']] += 1
+            indices.sort(key=lambda i: (counts[self.free_queue[i]['dataset']], i))
+        for index in indices:
+            field = self.free_queue[index]
+            # Do not move the cursor past unconsumed fields when selecting a later
+            # dataset. free_opened persists the out-of-order selection on restart.
+            if not breadth or index == self.state['free_cursor']:
+                self.state['free_cursor'] = index + 1
             self.dirty = True
             if field["field"] in names or field["field"] not in self.free_set:
                 continue

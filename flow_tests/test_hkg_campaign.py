@@ -24,3 +24,13 @@ class HkgCampaignTests(unittest.TestCase):
   m.state={'families':{'old':{},'new':{'campaign_id':'new'}}}
   self.assertFalse(m._theme_job_allowed({'family':'old','case':{}}))
   self.assertTrue(m._theme_job_allowed({'family':'new','case':{}}))
+ def test_breadth_free_open_rotates_away_from_recent_dataset(self):
+  m=object.__new__(M.SmartMachine);m.plan={'breadth_mode':True,'campaign_id':'c'}
+  m.state={'families':{'one':{'field':'old','dataset':'a','campaign_id':'c'}},'closed':{},'free_opened':[],'free_cursor':0,'skipped':{}}
+  m._active=lambda:[];m.free_queue=[{'field':'a1','dataset':'a'},{'field':'a2','dataset':'a'},{'field':'b1','dataset':'b'}];m.free_set={'a1','a2','b1'}
+  m._skip_reason=lambda *a,**kw:None;opened=[]
+  m._open_family=lambda f:(opened.append(f) or {})
+  self.assertTrue(m._open_free());self.assertEqual(opened[0]['dataset'],'b')
+  self.assertEqual({f['field'] for f in m.free_queue},{'a1','a2','b1'})
+  self.assertEqual(m.state['free_cursor'],0)
+  self.assertTrue(m._open_free());self.assertEqual(opened[-1]['field'],'a1')
