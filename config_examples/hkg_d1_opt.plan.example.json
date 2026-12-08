@@ -9,7 +9,7 @@
     "region": "HKG",
     "universe": "TOP800",
     "delay": 1,
-    "decay": 15,
+    "decay": 4,
     "neutralization": "MARKET",
     "truncation": 0.08,
     "pasteurization": "ON",
@@ -41,5 +41,14 @@
     "field_theme_live_verified": false,
     "note": "3倍需平台确认低使用字段标记，当前metadata themes为空，不声称命中"
   },
-  "theme_required": true
+  "theme_required": true,
+  "allowed_categories": [
+    "fundamental",
+    "analyst",
+    "pv"
+  ],
+  "target_decay_range": [
+    4,
+    8
+  ]
 }

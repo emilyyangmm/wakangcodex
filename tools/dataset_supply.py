@@ -5,7 +5,7 @@ from datetime import datetime
 
 def primary_signal_field(name):
  """Raw security identifiers are not numeric seeds; auxiliary use is separate."""
- return bool(name and name!='insd5_nm_kor' and not re.search(r'(?:^|_)(?:ticker|isin|cusip|sedol|company_name|security_name|currency_code|timestamp)$',name,re.I))
+ return bool(name and name!='insd5_nm_kor' and not re.search(r'(?:^|_)(?:ticker|isin|cusip|sedol|company_name|security_name|currency_code|timestamp)(?:_(?:[0-9]+[a-z]*|ii|iii))?$',name,re.I))
 
 def selection_key(field):
  created=field.get('created')
@@ -36,6 +36,12 @@ class DatasetSupply:
  def tick(self,plan,state,settings):
   if not (plan.get('coverage_campaign') or {}).get('enabled'):return {'status':'DISABLED'}
   if (settings.get('region'),settings.get('universe'),settings.get('delay'),settings.get('instrumentType'))!=('HKG','TOP800',1,'EQUITY'):return {'status':'SCOPE'}
+  campaign=(plan.get('coverage_campaign') or {}).get('id')
+  if campaign and self.data.get('campaign_id')!=campaign:
+   if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}',campaign):raise ValueError('invalid campaign id')
+   self.path=self.root/'30_runs/dataset_supply'/('hkg_top800_d1-'+campaign+'.json')
+   try:self.data=json.loads(self.path.read_text())
+   except FileNotFoundError:self.data={'datasets':{},'campaign_id':campaign}
   now=self.clock();ai=state.get('ai') or {};skip=set(ai.get('skip_datasets',{}))|set(plan.get('user_avoid_datasets',[]))|{'model110'}
   if now<self.data.get('next_at',0):return {'status':'BACKOFF'}
   if len(ai.get('priority',[]))>=8:return {'status':'WAIT_EXISTING_PRIORITY'}
@@ -50,6 +56,7 @@ class DatasetSupply:
   db=sqlite3.connect('file:'+str(self.root/'foundation/fields.sqlite')+'?mode=ro',uri=True)
   try:catalog={ds:cat for ds,cat in db.execute("select distinct ds,cat from fields where region='HKG' and type in ('MATRIX','VECTOR')") if ds and ds not in skip and cat!='news' and not ds.lower().startswith('news')}
   finally:db.close()
+  if plan.get('allowed_categories'):catalog={ds:cat for ds,cat in catalog.items() if cat in plan['allowed_categories']}
   # Existing planned coverage is retained. First pass discovers unrepresented datasets.
   planned={f.get('dataset') for f in plan.get('fields',[])}
   prepared={ds for ds,v in self.data['datasets'].items() if v.get('status')=='LIVE_PREPARED'}|planned

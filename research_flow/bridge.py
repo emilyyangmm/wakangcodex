@@ -169,6 +169,7 @@ class Bridge:
  def prepare(self,tid):
   task,state=self._authorize(tid);payload=task['payload'];proposal=task['result'].get('proposal') or {}
   plan=read(self.run/'plan.json',{}) or {};settings={**(plan.get('settings') or {}),**(payload.get('settings') or {})}
+  if plan.get('campaign_datasets') and payload.get('dataset') not in plan['campaign_datasets']:raise Blocked('WAIT_CAMPAIGN','当前研究类别已切换，保留旧任务待后续安排')
   scope=self.config.get('region','USA')
   if scope not in ('USA','HKG') or any(settings.get(k)!=v for k,v in [('region',scope),('delay',1),('instrumentType','EQUITY'),('simulationMode','FULL')]):raise Blocked('SCOPE','仅接入当前授权地区/EQUITY/D1/FULL优化通道')
   if not all(settings.get(k) is not None for k in ('decay','neutralization','truncation','maxTrade','language')):raise Blocked('SETTINGS','完整实际设置缺项')
@@ -517,7 +518,7 @@ class Bridge:
    if tuning:
     from .tuning_policy import goal as policy_goal
     goal=policy_goal(tuning,amplify['stagnant_rounds'])
-   if amplify['switch_hypothesis']:goal+=' 已连续两轮无质量进步，必须换经济假设或信号提取结构，不能继续只换窗口；不判该字段无效。'
+   if amplify['switch_hypothesis']:goal+=' 已连续两轮无质量进步，须换信息提取结构或验证有依据且未测过的同式单设置；不重复已有窗口，不判字段无效。'
    payload={'plan':self.plan,'bridge_target_plan':self.plan,'bridge_generation':generation+1,'stagnant_rounds':amplify['stagnant_rounds'],'switch_hypothesis':amplify['switch_hypothesis'],
       'purposeful_tuning_v2':True,'tuning_stage':tuning['next_stage'] if tuning else 'REPAIR_METRICS','signal_amplification':True,'diagnosis_required':True,'quality_target':{'sharpe':2.0,'fitness':2.0},'dataset':m['dataset'],'field':m['field'],
       'settings':incumbent['settings'],'source_evidence':source_eid,'goal':goal}

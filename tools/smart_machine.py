@@ -483,8 +483,17 @@ class SmartMachine:
         self.dirty = True
 
     # ---------------------------------------------------------------- 作业
+    def _family_settings(self, family):
+        if family.get('base_settings'):
+            return family['base_settings']
+        for jid in family.get('jobs',[]):
+            if jid in self.jobs and self.jobs[jid].get('settings'):
+                family['base_settings']=dict(self.jobs[jid]['settings'])
+                return family['base_settings']
+        return self.settings
+
     def _create_job(self, family, case):
-        settings = effective_settings(self.settings, case.get("settings"))
+        settings = effective_settings(self._family_settings(family), case.get("settings"))
         expr = case["expr"]
         try:
             key = job_key(expr, settings, "REGULAR")
@@ -553,6 +562,8 @@ class SmartMachine:
     def _skip_reason(self, field, free=False):
         """返回跳过原因（None = 可以开）。free=True 时按免费池的宽松阈值判库干涸。"""
         from dataset_supply import primary_signal_field
+        if self.plan.get('campaign_datasets') and field['dataset'] not in self.plan['campaign_datasets']:
+            return 'OUTSIDE_CAMPAIGN'
         if not primary_signal_field(field['field']):
             return 'IDENTIFIER_NOT_NUMERIC_SEED'
         if field["field"] in wave.load_blacklist():
@@ -571,8 +582,10 @@ class SmartMachine:
         if brief and field["field"] in {e["field"] for e in brief.get("exclude") or []}:
             return "AI_EXCLUDE"
         if any(c.get("field") == field["field"] and c.get("dataset") == field["dataset"]
+               and (not self.plan.get('campaign_id') or c.get('campaign_id')==self.plan['campaign_id'])
                for c in self.state["closed"].values()):
             return "ALREADY_DONE"
+        if self.plan.get('campaign_id'):return None  # Old probe failures do not certify the new campaign as dry.
         return P.dataset_blocked(self._dataset(field["dataset"]), free=free)
 
     def _retry_cooled_pc(self):
@@ -849,7 +862,9 @@ class SmartMachine:
         family = {"id": fid, "field": field["field"], "dataset": field["dataset"],
                   "type": field.get("type", "MATRIX"), "alphas": field.get("alphas"),
                   "source": field.get("source"), "stage": stage, "status": "ACTIVE",
-                  "jobs": [], "stage_jobs": [], "opened": iso(self.clock())}
+                  "jobs": [], "stage_jobs": [], "opened": iso(self.clock()),
+                  "base_settings": dict(self.settings)}
+        if self.plan.get('campaign_id'):family['campaign_id']=self.plan['campaign_id']
         brief = self._brief(field["dataset"])
         family["brief"] = bool(brief)
         family["semantic_family"] = P.family_of(field["field"], brief)
@@ -862,7 +877,8 @@ class SmartMachine:
             first_group = "country" if P.prof("max_ops") else None
             base = [{"expr": c["expr"], "mechanism": c.get("mechanism"), "probe": c.get("probe")}
                     for c in make_cases([(field["dataset"], field["field"], family["type"],
-                                          field.get("alphas"))], group=first_group)]
+                                          field.get("alphas"))], group=first_group,
+                                        mode='hkg' if self.settings.get('region')=='HKG' and self.plan.get('first_probe_mode')=='hkg' else 'fast')]
             base += P.brief_shapes(brief, field["field"], family["type"])
             # 2026-11-27 修：Power Pool 的 first_shapes 原来【每条都会重复一个已有一阶形态】。
             # power_pool 的 first_shapes[0] 是 group_rank({w},country)，而 make_cases 传了
@@ -1280,8 +1296,11 @@ class SmartMachine:
         fields = self.plan["fields"]
         index = {(f["dataset"], f["field"]): i for i, f in enumerate(fields)}
         opened = set(self.ai["opened_idx"]) | set(self.ai["priority"])
-        done = ({(c.get("dataset"), c.get("field")) for c in self.state["closed"].values()}
-                | {(f["dataset"], f["field"]) for f in self._active()})
+        campaign=self.plan.get('campaign_id')
+        done = ({(c.get("dataset"), c.get("field")) for c in self.state["closed"].values()
+                 if not campaign or c.get('campaign_id')==campaign}
+                | {(f["dataset"], f["field"]) for f in self._active()
+                   if not campaign or f.get('campaign_id')==campaign or any(j in self.state.get('inflight',{}) for j in f.get('jobs',[]))})
         picked, appended = [], 0
         for row in d["fields"]:
             key = (row["dataset"], row["field"])
@@ -1370,6 +1389,7 @@ class SmartMachine:
         # 只存 alpha id 和数字，不存 expr，state 体积增加可控。
         base_row = family.get("base") or {}
         self.state["closed"][family["id"]] = {
+            "campaign_id": family.get('campaign_id'),
             "field": family.get("field"), "dataset": family.get("dataset"),
             "verdict": family.get("verdict"), "reason": family.get("reason"),
             "base_alpha": base_row.get("alpha"), "base_pc": family.get("pc_value"),
@@ -1814,6 +1834,11 @@ class SmartMachine:
         return sum(1 for j in self.state["pending"] if self.jobs[j]["free"] and self._theme_job_allowed(self.jobs[j]))
 
     def _theme_job_allowed(self,job):
+        if self.plan.get('campaign_datasets') and (job.get('case') or {}).get('dataset') not in self.plan['campaign_datasets']:return False
+        if (job.get('case') or {}).get('dataset') in (getattr(self,'ai',{}).get('skip_datasets') or {}):return False
+        if self.plan.get('campaign_id') and not self.plan.get('injection_only'):
+            family=(self.state.get('families') or {}).get(job.get('family'),{})
+            if family.get('campaign_id')!=self.plan['campaign_id']:return False
         if not self.plan.get('theme_required'):return True
         from theme_catalog import allows
         return allows(self.root,job.get('settings') or self.settings,(job.get('case') or {}).get('fields') or [],self.clock())
@@ -2928,6 +2953,7 @@ class SmartMachine:
         self._retry_cooled_pc()
         self._score_handoffs()
         self.state['theme_required']=bool(self.plan.get('theme_required'))
+        self.state['allowed_categories']=self.plan.get('allowed_categories',[])
         self._top_up()
         self._fill()
         self._watchdog()

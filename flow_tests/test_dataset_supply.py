@@ -56,5 +56,18 @@ class DatasetSupplyTests(unittest.TestCase):
   from tools.dataset_supply import primary_signal_field
   self.assertFalse(primary_signal_field('mdl50_bk_adr_ticker'))
   self.assertFalse(primary_signal_field('insd5_nm_kor'))
+  self.assertFalse(primary_signal_field('financial_reporting_currency_code_3'))
   self.assertTrue(primary_signal_field('business_model_clarity_score_4'))
   self.assertTrue(primary_signal_field('creditworthiness_letter_rating_numeric_main'))
+
+ def test_campaign_only_discovers_requested_categories(self):
+  self.plan['allowed_categories']=['fundamental','analyst','pv']
+  supply=DatasetSupply(self.root,self.client,lambda:self.now);a=supply.tick(self.plan,{},self.settings);supply.ack(a['dataset']);self.now+=91
+  b=supply.tick(self.plan,{},self.settings)
+  self.assertEqual(a['dataset'],'a');self.assertEqual(b['status'],'WAIT_UNCOVERED_DATASET');self.assertNotIn('b',self.calls)
+ def test_new_campaign_keeps_old_supply_file_separate(self):
+  old=DatasetSupply(self.root,self.client,lambda:self.now);old.data={'datasets':{'a':{'status':'LIVE_PREPARED'}},'marker':'old'};old.save()
+  self.plan['coverage_campaign']['id']='hkg_group4'
+  old.tick(self.plan,{},self.settings)
+  original=json.loads((self.root/'30_runs/dataset_supply/hkg_top800_d1.json').read_text())
+  self.assertEqual(original['marker'],'old');self.assertNotEqual(old.path.name,'hkg_top800_d1.json')

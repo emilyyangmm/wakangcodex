@@ -192,7 +192,7 @@ class BridgeTests(unittest.TestCase):
   path.write_text('\n'.join(encode(x) for x in rows)+'\n');self.bridge.reconcile()
   child=self.s.con.execute('SELECT task FROM bridge_feedback').fetchone()[0];self.assertIsNotNone(child)
   next_task=self.s.task(child);self.assertEqual(next_task['payload']['bridge_generation'],3)
-  self.assertTrue(next_task['payload']['signal_amplification']);self.assertIn('换经济假设',next_task['payload']['goal'])
+  self.assertTrue(next_task['payload']['signal_amplification']);self.assertIn('同式单设置',next_task['payload']['goal']);self.assertIn('不重复已有窗口',next_task['payload']['goal'])
   eid=next_task['payload']['source_evidence'];p=self.s.con.execute('select path from evidence where id=?',(eid,)).fetchone()[0]
   self.assertEqual(json.loads(Path(p).read_text())['base']['expr'],'rank(f)')
   self.assertNotEqual(next_task['direction'],self.s.task(self.tid)['direction'])

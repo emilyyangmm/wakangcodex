@@ -156,6 +156,10 @@ def make_cases(picked, mode: str = "fast", prefix: str = "c", group: str | None 
     for dataset, field, ftype, count in picked:
         probes = []
         shapes = (gen(field, ftype, group) if mode != "full" else gen(field, ftype))
+        if mode == 'hkg':
+            w = wrap(f'vec_avg({field})' if ftype == 'VECTOR' else field)
+            shapes = [(f'group_rank({w},industry)','group_rank_industry'),
+                      (f'group_zscore({w},industry)','group_zscore_industry')] + shapes
         for expr, shape in shapes:
             mechanism = FAST_MECH.get(shape) or shape.rstrip("0123456789")
             axis = FAST_AXES.get(shape)

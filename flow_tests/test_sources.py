@@ -72,7 +72,7 @@ class SchedulerSourceTests(unittest.TestCase):
   with self.s.con:
    p=dict(self.s.task(tid)['payload'],bridge_target_plan='opt',switch_hypothesis=True)
    self.s.con.execute('update tasks set payload=? where id=?',(encode(p),tid))
-  selected=c._select_research_task();self.assertIn('必须换经济假设',self.s.task(selected)['payload']['goal'])
+  selected=c._select_research_task();self.assertIn('同式单设置',self.s.task(selected)['payload']['goal']);self.assertIn('不重复已有窗口',self.s.task(selected)['payload']['goal'])
  def test_paid_head_does_not_starve_later_verified_free_seed(self):
   c=self.coordinator();self.seed('paid','rank(f)',fails=['LOW_FITNESS']);free=self.seed('free','rank(g)',fails=['LOW_FITNESS'])
   with self.s.con:

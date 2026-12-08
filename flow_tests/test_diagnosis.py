@@ -38,3 +38,9 @@ class StagnationContractTests(unittest.TestCase):
   plan={'axes':[{'axis':'TEMPORAL'}]}
   validate_variants([{'repair_axis':'TEMPORAL','expr':'add(rank(f),rank(ts_delta(f,1)))'}],plan,require_switch=True,baseline='rank(f)')
   with self.assertRaises(ValueError):validate_variants([{'repair_axis':'TEMPORAL','expr':'ts_mean(f,60)'}],plan,require_switch=True,baseline='ts_mean(f,20)')
+
+class TargetedSettingAfterStagnationTests(unittest.TestCase):
+ def test_real_single_decay_probe_is_allowed_without_rewriting_baseline(self):
+  plan={'axes':[{'axis':'DECAY'}]}
+  validate_variants([{'expr':'rank(f)','repair_axis':'DECAY','settings':{'decay':4}}],plan,require_switch=True,baseline='rank(f)',baseline_settings={'decay':15})
+  with self.assertRaises(ValueError):validate_variants([{'expr':'rank(f)','repair_axis':'DECAY','settings':{'decay':15}}],plan,require_switch=True,baseline='rank(f)',baseline_settings={'decay':15})

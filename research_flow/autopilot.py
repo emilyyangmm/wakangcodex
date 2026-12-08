@@ -344,7 +344,7 @@ class Coordinator:
    if amplification:
     kind='SIGNAL_AMPLIFICATION'
     goal='放大真实信号，双2优选，普通RA1.58/1.0与完整门禁不降线；到双2差距：'+encode(info['user_quality']['gap_values'])+'。按字段语义首选1条完整变体，有依据最多3条；不为凑数量猜字段。说明主卡点、代价和否定条件；姓名/标识不作数值信号。未知SC/PC不据其调参。'
-   if p.get('switch_hypothesis'):goal+=' 已连续两轮无质量进步，本轮必须换经济假设或信号提取结构；不能只换窗口或参数。'
+   if p.get('switch_hypothesis'):goal+=' 已连续两轮无质量进步，本轮须换信息提取结构，或验证一个有机制依据且未测过的同式单设置假设；不重复已有窗口或设置。'
    mark=info.get('user_mark') or {}
    if mark.get('color')=='PURPLE':goal+=' 用户标紫：优先把换手调到15%至30%，说明换手变化与Sharpe/Fitness/margin的权衡；不要仅为入带损害信号。这是调优目标，不是所有RA的通用硬门禁。'
    elif mark.get('color')=='BLUE':goal+=' 用户标蓝：优先修复接近达标的指标并继续放大信号。'

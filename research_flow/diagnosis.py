@@ -52,7 +52,8 @@ def validate_variants(variants,plan,require_switch=False,baseline=None,baseline_
   shape=structural_key(baseline,expression_fields(baseline)['data_fields'])
   # The actual expression must change, regardless of the valid diagnosed label.
   # TEMPORAL can introduce update information; the reviewer judges its merit.
-  if not any(structural_key(v.get('expr',''),expression_fields(v.get('expr',''))['data_fields'])!=shape for v in variants):raise ValueError('stagnant hypothesis requires a changed information structure, not only a window')
+  profile_probe=baseline_settings is not None and any(v.get('settings') and v.get('expr')==baseline for v in variants)
+  if not profile_probe and not any(structural_key(v.get('expr',''),expression_fields(v.get('expr',''))['data_fields'])!=shape for v in variants):raise ValueError('stagnant hypothesis requires a changed information structure or a real single-setting experiment, not only a window')
 
 def bounded_input(data,max_bytes=32000):
  import json

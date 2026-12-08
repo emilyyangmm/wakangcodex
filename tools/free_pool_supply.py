@@ -33,6 +33,11 @@ class FreeSupply:
    db=sqlite3.connect('file:'+str(self.root/'foundation/fields.sqlite')+'?mode=ro',uri=True)
    try:datasets=[r[0] for r in db.execute("SELECT ds FROM fields WHERE region=? AND alphas=0 AND cov>=0.5 AND type IN ('MATRIX','VECTOR') GROUP BY ds ORDER BY count(*) DESC,ds",(region,)) if r[0] not in skip]
    finally:db.close()
+   if state.get('allowed_categories'):
+    db=sqlite3.connect('file:'+str(self.root/'foundation/fields.sqlite')+'?mode=ro',uri=True)
+    try:permitted={r[0] for r in db.execute('SELECT DISTINCT ds,cat FROM fields WHERE region=?',(region,)) if r[1] in state['allowed_categories']}
+    finally:db.close()
+    datasets=[ds for ds in datasets if ds in permitted]
    scans=history.setdefault('datasets',{});eligible=[d for d in datasets if scans.get(d,{}).get('next_at',0)<=now]
    if not eligible:
     history.update(next_at=now+300,status='WAIT_DATASETS',at=now);save(st,history);return {'status':'WAIT_DATASETS','added':0}

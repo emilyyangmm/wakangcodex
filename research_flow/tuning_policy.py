@@ -55,7 +55,7 @@ def goal(decision,stagnant=0):
  if stage=='REPAIR_SC':text+=' 保留基本门槛，针对已提交近邻区分风险暴露与独立信息结构；新变体基础全过后测完整本地SC，不以Fit升高冒充降相关。'
  elif stage in ('REPAIR_METRICS','REPAIR_BASIC','WAIT_BASIC'):text+=' 定位具体短板，优先保住已有优势；基础未确认全过不得声称可交。'
  text+=' 必须说明本轮为何选择或暂不选择股票池/中性化/衰减等设置，结合已测历史说明收益、代价、否定条件；少量单变量FULL，禁止网格穷举。'
- if stagnant>=2:text+=' 已连续两轮无目标改善，必须换经济假设或信号提取结构，禁止重复无效装饰；可轮转其他字段，不判字段无信号。'
+ if stagnant>=2:text+=' 已连续两轮无目标改善，须换信息提取结构或验证有依据且未测过的同式单设置，禁止重复无效装饰；可轮转其他字段，不判字段无信号。'
  return text
 
 def validate_parameter_decision(proposal):
