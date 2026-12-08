@@ -50,7 +50,9 @@ def validate_variants(variants,plan,require_switch=False,baseline=None,baseline_
   from .normalization import expression_fields
   if not baseline:raise ValueError('switching hypothesis requires original measured baseline')
   shape=structural_key(baseline,expression_fields(baseline)['data_fields'])
-  if not any(v.get('repair_axis')=='MECHANISM' and structural_key(v.get('expr',''),expression_fields(v.get('expr',''))['data_fields'])!=shape for v in variants):raise ValueError('stagnant hypothesis requires a changed information structure, not only a window')
+  # The actual expression must change, regardless of the valid diagnosed label.
+  # TEMPORAL can introduce update information; the reviewer judges its merit.
+  if not any(structural_key(v.get('expr',''),expression_fields(v.get('expr',''))['data_fields'])!=shape for v in variants):raise ValueError('stagnant hypothesis requires a changed information structure, not only a window')
 
 def bounded_input(data,max_bytes=32000):
  import json

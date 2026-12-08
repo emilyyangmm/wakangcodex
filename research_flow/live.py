@@ -315,7 +315,8 @@ def run_round(s,client,role=None,task_id=None):
         role=preferred if available else alternative
     packet=next_packet(s,author,role=role,task_id=task_id,max_tokens=12000)
     if packet is None:return {'state':'IDLE_OR_PAUSED'}
-    task=packet['task'];tid=task['id'];token=task['claim_token']
+    # Claim ownership is runtime state, not model context or context-budget input.
+    task=s.task(packet['task']['id']);tid=task['id'];token=task['claim_token']
     evidence=[];source=task['payload'].get('source_evidence')
     if source:evidence.append(source)
     mark_evidence=(task['payload'].get('user_mark') or {}).get('source_evidence')
@@ -384,7 +385,9 @@ def run_round(s,client,role=None,task_id=None):
         context['tuning_policy']=tuning_route(record.get('base') or {},tuning.get('local_sc'))
         previous=record.get('tuning_decision') or record.get('previous_experiment',{}).get('tuning_decision') or {}
         context['tuning_policy']['previous_experiment']={k:previous[k] for k in ('route','next_stage','progress','observations','parameter_experiments','sc_measurements','excluded_originals') if k in previous}
-        previous_view=context['tuning_policy']['previous_experiment']
+        from .tuning_context import attach_actual_experiments
+        previous_view=attach_actual_experiments(record,context['tuning_policy']['previous_experiment'])
+        context['tuning_policy']['previous_experiment']=previous_view
         if previous_view.get('sc_measurements'):
             previous_view['historical_sc_measurements']=previous_view.pop('sc_measurements')
             previous_view['history_scope']='上一轮历史池，计数或指纹不得当作当前池预期；当前池只看tuning_context.local_sc及其时间和指纹。'

@@ -33,11 +33,11 @@ def next_packet(s,owner,role=None,task_id=None,max_tokens=8000):
     if not task:return None
     try:
         return build_packet(s,k,task['id'],max_tokens=max_tokens)
-    except (ValueError,OSError):
+    except (ValueError,OSError) as exc:
         with s.con:
-            s.con.execute("UPDATE tasks SET state='QUEUED',owner=NULL,lease=NULL WHERE id=? AND owner=? AND state='RUNNING'",
+            s.con.execute("UPDATE tasks SET state='BLOCKED',owner=NULL,lease=NULL,claim_token=NULL WHERE id=? AND owner=? AND state='RUNNING'",
                           (task['id'],owner))
-            s.event(task['id'],'packet_failed',{'reason':'context validation failed'})
+            s.event(task['id'],'packet_failed',{'reason':str(exc)})
         raise
 
 

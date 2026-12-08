@@ -85,3 +85,17 @@ def build(s,record,settings,now=None,max_bytes=3000):
  while len(encode(result).encode())>max_bytes and result['history']:result['history'].pop()
  while len(encode(result).encode())>max_bytes and result['regional_experience']['examples']:result['regional_experience']['examples'].pop()
  return result
+def attach_actual_experiments(record,view):
+ """Bind each prior delta to the actual tested expression, not just its label."""
+ import copy
+ view=copy.deepcopy(view)
+ prior=record.get('previous_experiment') or {}
+ rows={r.get('alpha'):r for r in prior.get('results',[]) if isinstance(r,dict) and r.get('alpha')}
+ for observation in view.get('observations',[]):
+  row=rows.get(observation.get('alpha'))
+  if not row or not isinstance(row.get('expr'),str):continue
+  observation['tested_expr']=row['expr']
+  observation['metrics']={k:row.get(k) for k in ('sharpe','fitness','turnover')}
+ if rows and isinstance((prior.get('base') or {}).get('expr'),str):view['control_expr']=prior['base']['expr']
+ return view
+

@@ -32,3 +32,9 @@ class DiagnosisTests(unittest.TestCase):
   text=bounded_input(data);self.assertLessEqual(len(text.encode()),32000);self.assertEqual(json.loads(text)['relevant_rule_clauses'],data['relevant_rule_clauses']);self.assertTrue(data['experience_memory'])
   with self.assertRaises(ValueError):bounded_input({'relevant_rule_clauses':['R'*33000]})
 if __name__=='__main__':unittest.main()
+
+class StagnationContractTests(unittest.TestCase):
+ def test_temporal_information_change_is_not_a_window_only_change(self):
+  plan={'axes':[{'axis':'TEMPORAL'}]}
+  validate_variants([{'repair_axis':'TEMPORAL','expr':'add(rank(f),rank(ts_delta(f,1)))'}],plan,require_switch=True,baseline='rank(f)')
+  with self.assertRaises(ValueError):validate_variants([{'repair_axis':'TEMPORAL','expr':'ts_mean(f,60)'}],plan,require_switch=True,baseline='ts_mean(f,20)')

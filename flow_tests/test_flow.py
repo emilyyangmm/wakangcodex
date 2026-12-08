@@ -43,6 +43,28 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(packet['task']['key'],'normal')
         self.assertEqual(self.s.task(tid)['state'],'BLOCKED')
 
+    def test_postclaim_packet_failure_is_blocked_with_actual_reason(self):
+        from unittest.mock import patch
+        tid=self.s.add_task('postclaim','depth','USA/A',{})
+        def build(store,*args,**kwargs):
+            if store.task(tid)['state']=='RUNNING':raise ValueError('context budget exceeded after claim')
+            return {}
+        with patch('research_flow.runner.build_packet',side_effect=build):
+            with self.assertRaises(ValueError):next_packet(self.s,'researcher',task_id=tid)
+        self.assertEqual(self.s.task(tid)['state'],'BLOCKED')
+        row=self.s.con.execute("select body from events where task=? and kind='packet_failed'",(tid,)).fetchone()
+        self.assertIn('after claim',row[0])
+
+    def test_context_does_not_grow_when_claim_adds_private_runtime_fields(self):
+        from research_flow.knowledge import Knowledge,build_packet
+        tid=self.s.add_task('stable-packet','depth','USA/A',{'goal':'compare'})
+        before=build_packet(self.s,Knowledge(self.root),tid)
+        self.s.claim('research-owner',task_id=tid)
+        after=build_packet(self.s,Knowledge(self.root),tid)
+        self.assertEqual(before['task'],after['task'])
+        self.assertNotIn('claim_token',after['task'])
+        self.assertEqual(before['conservative_token_bound'],after['conservative_token_bound'])
+
     def test_daily_report_idempotent_and_clear_about_no_autonomy(self):
         write_report(self.s,day='2026-12-03');write_report(self.s,day='2026-12-03')
         files=list((self.root/'30_runs/research_flow/reports').glob('*.md'))

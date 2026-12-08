@@ -219,7 +219,8 @@ def build_packet(s,k,tid,max_tokens=8000):
             text=p.read_text(encoding='utf-8')
             rule_sources.append({'path':str(p),'digest':hashlib.sha256(p.read_bytes()).hexdigest(),
                                  'required_text':text if name=='AGENTS.md' else '按rule_manifest逐项检索适用规则全文，不以摘要替代'})
-    packet={'rule_sources':rule_sources,'task':t,'rules':rules,'rule_manifest':manifest,
+    public_task={key:t[key] for key in ('id','key','role','direction','payload')}
+    packet={'rule_sources':rule_sources,'task':public_task,'rules':rules,'rule_manifest':manifest,
             'rule_source':{'path':source['source'],'digest':source['digest']} if source else None,
             'rule_read_requirement':'执行研究前按任务读取相关条款全文；清单不是全文。找不到规则或版本不符则阻塞，不推断通过。', 'fields':k.fields(t['payload'].get('field',''),
              dataset=t['payload'].get('dataset'),limit=8),
@@ -248,6 +249,11 @@ def build_packet(s,k,tid,max_tokens=8000):
         packet.pop('source_record',None)
         packet['source_read_note']='原始记录较大，按证据指针和字段检索分页读取。'
         cost=len(encode(packet).encode('utf-8'))
+    if cost>max_tokens:
+        if packet.get('forum_references'):
+            packet.pop('forum_references')
+            packet['forum_read_note']='可选论坛检索未附；后续按需检索，不声称已读。'
+            cost=len(encode(packet).encode('utf-8'))
     if cost>max_tokens:
         packet['fields']=[]
         packet['field_read_note']='字段详情超过预算，使用fields命令按字段逐条读取。'

@@ -26,3 +26,13 @@ class TargetedParameterTests(MemoryTests):
   p={'axes':[{'axis':'UNIVERSE'},{'axis':'DECAY'}]}
   validate_variants([{'repair_axis':'UNIVERSE','settings':{'universe':'TOP1000'}}],p,baseline_settings=self.settings)
   with self.assertRaises(ValueError):validate_variants([{'repair_axis':'UNIVERSE','settings':{'decay':8}}],p,baseline_settings=self.settings)
+
+class ActualExperimentViewTests(unittest.TestCase):
+ def test_previous_observation_contains_matched_actual_expression(self):
+  from research_flow.tuning_context import attach_actual_experiments
+  previous={'observations':[{'alpha':'trial','delta':{'sharpe':-.02},'settings_change':{}}]}
+  record={'previous_experiment':{'base':{'expr':'rank(f)'},'results':[{'alpha':'trial','expr':'rank(ts_mean(f,63))','sharpe':1.21,'fitness':.83,'turnover':.0252}]}}
+  view=attach_actual_experiments(record,previous)
+  self.assertEqual(view['observations'][0]['tested_expr'],'rank(ts_mean(f,63))')
+  self.assertEqual(view['observations'][0]['metrics']['sharpe'],1.21)
+  self.assertEqual(view['control_expr'],'rank(f)')
