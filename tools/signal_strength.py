@@ -9,7 +9,8 @@ def assess(row):
  row=row or {};sh,fit=num(row.get('sharpe')),num(row.get('fitness'))
  mode=row.get('mode') or (row.get('settings') or {}).get('simulationMode')
  finite=sh is not None and fit is not None
- artifact=finite and (abs(sh)>5 or abs(fit)>4)
+ from tools.anomaly_audit import classify
+ artifact=classify(row)['state']!='CLEAR'
  counts=[num(row.get(k)) for k in ('long','short')]
  artifact=artifact or any(v is not None and v<100 for v in counts)
  valid=bool(row.get('alpha') and row.get('status') in ('OK','REUSED') and mode=='FULL' and finite and not artifact)

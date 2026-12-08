@@ -545,7 +545,8 @@ class SmartMachine:
         job, res = self.jobs[jid], self.results.get(jid, {})
         case = job["case"]
         yearly = (self.state["checks"].get(f"yearly:{res.get('alpha')}") or {}).get("value")
-        return {"job": jid, "expr": case["expr"], "settings": case.get("settings") or {},
+        from tools.anomaly_audit import evidence
+        return {"anomaly_audit": evidence(self.root, res), "checks": res.get("checks") or [], "job": jid, "expr": case["expr"], "settings": case.get("settings") or {},
                 "mechanism": case.get("mechanism"), "stage": job["stage"],
                 "control": case.get("control"), "arm": case.get("arm"), "sibling": case.get("sibling"),
                 "yearly": yearly,
@@ -1017,6 +1018,11 @@ class SmartMachine:
             extra = value("submit_check")
             if detail and extra:                          # 提交检查里有 Robust Universe / 日本稳健性
                 detail = {**detail, "checks": {**(detail.get("checks") or {}), **extra}}
+            if detail:
+                from tools.anomaly_audit import attach
+                source = family.get('final_rows', {}).get(alpha) or {}
+                detail = attach(self.runs.parent, dict(detail, alpha=alpha, expr=source.get('expr'),
+                    settings={**self._family_settings(family), **(source.get('settings') or {})}))
             out[alpha] = P.final_verdict(detail, value("pc"), sc, value("yearly"))
         return out
 

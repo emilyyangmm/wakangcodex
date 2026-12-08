@@ -49,3 +49,15 @@ class TuningFollowupTests(unittest.TestCase):
   first=self.bridge._make_tuning_followup(h,body,decision)
   second=self.bridge._make_tuning_followup(dict(h,id=h['id']+'-other'),body,decision)
   self.assertEqual(first,second)
+ def test_refresh_moves_only_unstarted_stagnant_followup_to_required_new_hypothesis(self):
+  h=self.bridge.publish(self.tid);self.write_results(h['manifest'])
+  path=self.root/'30_runs/wave_sm_opt/results.jsonl';rows=[json.loads(l) for l in path.read_text().splitlines()]
+  control=next(c['jobkey'] for c in h['manifest']['new']+h['manifest']['reused'] if c['role']=='control')
+  for r in rows:r.update(sharpe=1.9 if r['jobkey']==control else 1.3,fitness=1.8 if r['jobkey']==control else .9)
+  path.write_text('\n'.join(encode(r) for r in rows)+'\n');self.bridge.reconcile()
+  row=self.s.con.execute('select task from bridge_feedback').fetchone();child=row[0];parent=self.s.task(self.tid)
+  self.s.con.execute('UPDATE directions SET no_improvement=2,cool_until=? WHERE key=?',(self.now+86400,parent['direction']));self.s.con.commit()
+  self.bridge.refresh_tuning_routes();current=self.s.task(child)
+  self.assertNotEqual(current['direction'],parent['direction'])
+  self.assertTrue(current['payload']['switch_hypothesis'])
+  self.assertEqual(self.s.con.execute('SELECT cool_until FROM directions WHERE key=?',(parent['direction'],)).fetchone()[0],self.now+86400)

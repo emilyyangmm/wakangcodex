@@ -148,6 +148,23 @@ def _settled(store, tid, tables, seen=None):
     return True
 
 
+def _undeclared_baseline(record):
+    """A known unusable, unstarted source cannot veto another measured baseline.
+
+    Unknown evidence is still blocking. Never infer that an extra field is same-library.
+    """
+    base=record.get('base') or {};field=record.get('field');dataset=record.get('dataset')
+    if not field or not dataset or not base.get('expr'):return False
+    try:actual=fields_of(base['expr'])-P.SUPPORT_FIELDS
+    except (ValueError,TypeError):return False
+    known={field}
+    for f,m in (record.get('metadata') or {}).items():
+        if not isinstance(m,dict):continue
+        ds=m.get('dataset');ds=ds.get('id') if isinstance(ds,dict) else ds
+        if m.get('id')==f and ds==dataset:known.add(f)
+    return bool(actual-known)
+
+
 def sync_signals(store, plans, max_new=8, now=None, lookback_hours=8):
     """Create at most max_new family tasks; improve only never-started QUEUED tasks.
 
@@ -183,6 +200,8 @@ def sync_signals(store, plans, max_new=8, now=None, lookback_hours=8):
                 except (ValueError,TypeError,OverflowError):continue
                 job=jobs.get((result.get('jobkey'),result.get('job')))
                 if not isinstance(job,dict):continue
+                from tools.anomaly_audit import attach
+                result=attach(store.root,result)
                 record=_candidate(plan,job,result,row['source'],excluded)
             except (ValueError,TypeError,KeyError):continue
             if record:
@@ -192,6 +211,9 @@ def sync_signals(store, plans, max_new=8, now=None, lookback_hours=8):
     for (plan,family),record in sorted(best.items(),key=lambda item:(rank(item[1]['base']),item[0]),reverse=True):
         key=f'signal-feed:{plan}:{family}'
         family_tasks=existing.get((plan,family),[])
+        family_tasks=[t for t in family_tasks if not (
+            t['state']=='QUEUED' and not t['attempts'] and _undeclared_baseline(t['record'])
+            and ('bridge_task_sources' not in tables or not store.con.execute('SELECT 1 FROM bridge_task_sources WHERE source=?',(t['id'],)).fetchone()))]
         old=None;predecessor=None
         if family_tasks:
             # Unknown evidence and active work block concurrent family research.
@@ -202,7 +224,7 @@ def sync_signals(store, plans, max_new=8, now=None, lookback_hours=8):
             if candidate is None:
                 counts['retained']+=1;continue
             current_key,current_settings,current_base=candidate
-            if any(identity[1]!=current_settings or t['record'].get('dataset')!=record['dataset'] or t['record'].get('field')!=record['field'] for t,identity in zip(family_tasks,identities)):
+            if any(any(identity[1].get(k)!=current_settings.get(k) for k in ('region','universe','delay','instrumentType','simulationMode')) or t['record'].get('dataset')!=record['dataset'] or t['record'].get('field')!=record['field'] for t,identity in zip(family_tasks,identities)):
                 counts['retained']+=1;continue
             predecessor=max(family_tasks,key=lambda t:rank(t['record']['base']))
             if current_key in {identity[0] for identity in identities} or rank(current_base)<=rank(predecessor['record']['base']):
@@ -220,7 +242,11 @@ def sync_signals(store, plans, max_new=8, now=None, lookback_hours=8):
                     blocked=True
             if blocked or len(updatable)>1:
                 counts['retained']+=1;continue
-            if updatable:old=updatable[0]
+            if updatable:
+                # Never relabel an unstarted old-settings proposal as a new control.
+                if _measured_identity(updatable[0]['record'])[1]!=current_settings:
+                    counts['retained']+=1;continue
+                old=updatable[0]
             else:key+=':'+current_key
             # Preserve the original scheduler lineage and direction so rejected
             # review or a successor job cannot bypass existing cooldown policy.

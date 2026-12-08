@@ -439,15 +439,10 @@ def valid(row):
 
 
 def artifact(row):
-    """数据伪影（整个字段不可信）：|Sharpe|>5 或 |Fitness|>4。"""
-    if not valid(row):
-        return None
-    sh, fit = abs(num(row["sharpe"])), abs(num(row["fitness"]))
-    if sh > ANOMALY_SHARPE:
-        return f"|Sharpe| {sh:.2f} > {ANOMALY_SHARPE}"
-    if fit > ANOMALY_FITNESS:
-        return f"|Fitness| {fit:.2f} > {ANOMALY_FITNESS}"
-    return None
+    """只确认具体候选异常；高指标本身仅进入核验。"""
+    from tools.anomaly_audit import classify
+    result = classify(row)
+    return result['reason'] if result['state'] == 'ANOMALY' else None
 
 
 def _flip_row(row):
@@ -487,7 +482,9 @@ def _flip_row(row):
 
 def anomaly(row):
     """返回该行不可用的原因（伪影或持仓过少），正常返回 None。"""
-    why = artifact(row)
+    from tools.anomaly_audit import classify
+    audit = classify(row)
+    why = audit['reason'] if audit['state'] != 'CLEAR' else None
     if why or not valid(row):
         return why
     long_, short = row.get("long"), row.get("short")
@@ -775,12 +772,17 @@ def decide(family, rows, ctx):
     stage = family["stage"]
     # 走到 FIRST 之后的任何阶段，都已经在 FULL 下跑（P7：QUICK 只用于一阶方向）
     passed_mode = "FULL" if stage in ("CONFIRM", "SHAPE", "GROUP", "GATE", "LEG") else None
+    from tools.anomaly_audit import classify
+    isolated = [(row, classify(row)) for row in rows if valid(row) and classify(row)['state'] != 'CLEAR']
+    if isolated:
+        family.setdefault('isolated_candidates', {}).update({r['alpha']:a for r,a in isolated})
+    rows = [r for r in rows if not any(r is bad for bad, _ in isolated)]
+    if not any(valid(r) for r in rows) and isolated:
+        confirmed = all(a['state'] == 'ANOMALY' for _, a in isolated)
+        return _close(family, 'ANOMALY' if confirmed else 'ANOMALY_REVIEW',
+                      '；'.join(r['alpha'] + ' ' + a['reason'] for r,a in isolated))
     for row in rows:
         _remember(family, row, passed_mode=passed_mode)
-    bad = [(row, artifact(row)) for row in rows if artifact(row)]
-    if bad:
-        row, why = bad[0]
-        return _close(family, "ANOMALY", f"{row.get('alpha')} {why}", blacklist=family["field"])
     handler = {"FIRST": _after_first, "CONFIRM": _after_confirm, "SHAPE": _after_shape,
                "GROUP": _after_branch, "GATE": _after_branch, "LEG": _after_leg}[stage]
     return handler(family, rows, ctx)
@@ -1518,6 +1520,10 @@ def final_verdict(detail, pc, sc, yearly):
     """终审：平台硬项 + PC + SC + 尾段年份。不提交，只给结论。"""
     fails, pending = [], []
     detail = detail or {}
+    from tools.anomaly_audit import classify as activity
+    audit = activity(dict(detail, yearly=yearly))
+    if audit['state'] == 'ANOMALY':fails.append('ANOMALY')
+    elif audit['state'] == 'REVIEW':pending.append('ANOMALY_REVIEW')
     from delivery_quality import evaluate
     quality = evaluate(detail)
     fails += ["DELIVERY_" + key.upper() for key in quality["below"]]

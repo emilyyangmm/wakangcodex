@@ -444,7 +444,9 @@ class Bridge:
     with self.s.con:self.s.con.execute('UPDATE tasks SET payload=? WHERE id=? AND state="QUEUED"',(encode(p),existing))
     return existing
    return None
-  incumbent=decision['incumbent'];stagnant=0 if decision['progress'] else int(task['payload'].get('stagnant_rounds',0))+1
+  incumbent=decision['incumbent']
+  prior=self.s.con.execute('SELECT no_improvement FROM directions WHERE key=?',(task['direction'],)).fetchone()
+  stagnant=0 if decision['progress'] else max(int(task['payload'].get('stagnant_rounds',0))+1,prior[0] if prior else 0)
   source={'dataset':handoff['manifest']['dataset'],'field':handoff['manifest']['field'],'settings':incumbent['settings'],'base':incumbent,'previous_experiment':body,'tuning_decision':decision}
   eid=self._evidence(task['id'],'tuning-followup-v2',source)
   payload={'plan':self.plan,'bridge_target_plan':self.plan,'bridge_generation':generation+1,'stagnant_rounds':stagnant,'switch_hypothesis':stagnant>=2,
@@ -452,11 +454,14 @@ class Bridge:
    'dataset':source['dataset'],'field':source['field'],'settings':source['settings'],'source_evidence':eid,'goal':goal(decision,stagnant)}
   # Carry user annotations without mutating their color or claiming a PC reading.
   if task['payload'].get('user_mark'):payload['user_mark']=task['payload']['user_mark']
+  payload['source_lineage']=task['payload'].get('source_lineage') or self.plan+':'+task['direction']+':'+str(task['payload'].get('source_evidence') or task['id'])
   direction=task['direction']+('/new-hypothesis-'+str(generation+1) if stagnant>=2 else '')
   if existing:
    current=self.s.task(existing)
-   if current['state']!='QUEUED':return existing
-   with self.s.con:self.s.con.execute('UPDATE tasks SET payload=? WHERE id=? AND state="QUEUED"',(encode(dict(current['payload'],**payload)),existing))
+   if current['state']!='QUEUED' or current['attempts']:return existing
+   with self.s.con:
+    self.s.con.execute('INSERT OR IGNORE INTO directions(key) VALUES(?)',(direction,))
+    self.s.con.execute('UPDATE tasks SET payload=?,direction=? WHERE id=? AND state="QUEUED" AND attempts=0',(encode(dict(current['payload'],**payload)),direction,existing))
    return existing
   identity=digest([self.plan,incumbent.get('jobkey'),decision['next_stage'],generation+1])
   return self.s.add_task('tuning-followup-v2:'+identity,'depth',direction,payload)

@@ -234,7 +234,10 @@ class Coordinator:
    if not target and (task['role']!='depth' or task['id'] in sources or not p.get('source_evidence') or not p.get('field')):continue
    cool=self.s.con.execute('SELECT max(cool_until) FROM source_review_health WHERE lineage=? OR direction=?',(self._source_lineage(task),task['direction'])).fetchone()[0] or 0
    if cool>self.clock():continue
-   raw,error=read_source(self.s,task);info=classify(raw)
+   raw,error=read_source(self.s,task)
+   from tools.anomaly_audit import attach
+   base=raw.get('base') or {}
+   raw=dict(raw,base=attach(self.root,dict(base,settings={**(raw.get('settings') or {}),**(base.get('settings') or {})})));info=classify(raw)
    from .tuning_policy import route as tuning_route
    from .tuning_context import verified_local_sc
    base=dict(raw.get('base') or {});base['fails']=list(dict.fromkeys([*(base.get('fails') or []),*info['fails'],*info['correlation_fails']]))
@@ -387,6 +390,8 @@ class Coordinator:
   # Synchronize source evidence and actual result feedback before asking the model.
   source_plans=self.config.get('source_plans') or ['usa_d1_ra',self.bridge.plan]
   sync(self.s,source_plans)
+  from tools.anomaly_audit import refresh as audit_activity
+  status['anomaly_audit']=audit_activity(self.root,source_plans,self.bridge.platform,now,max_requests=1)
   from .signal_feed import sync_signals
   status['signal_feed']=sync_signals(self.s,source_plans,max_new=8,now=now)
   health=self._model_health()

@@ -114,12 +114,14 @@ class SignalFeedTests(unittest.TestCase):
   self.assertEqual(self.run_feed()['created'],0)
   self.assertEqual(len(self.s.tasks()),2)
   self.assertTrue(self.s.tasks()[1]['key'].endswith(job_key('group_rank(ts_mean(score,7),subindustry)',self.settings)))
- def test_terminal_same_key_or_changed_settings_no_successor(self):
+ def test_terminal_same_key_is_not_repeated_and_new_settings_get_own_baseline(self):
   self.seed();self.run_feed();self.s.con.execute("UPDATE tasks SET state='BLOCKED'");self.s.con.commit()
   self.assertEqual(self.run_feed()['created'],0)
   settings=dict(self.settings,decay=8)
   self.seed(2,fitness=1.5,job_changes={'settings':settings})
-  self.assertEqual(self.run_feed()['created'],0)
+  self.assertEqual(self.run_feed()['created'],1)
+  self.assertEqual(self.s.tasks()[0]['payload']['settings']['decay'],4)
+  self.assertEqual(self.s.tasks()[1]['payload']['settings']['decay'],8)
  def test_native_running_and_cooling_prevent_concurrency(self):
   self.seed();self.run_feed();self.s.con.execute("UPDATE tasks SET state='REJECTED'")
   self.s.con.execute('UPDATE directions SET cool_until=?',(1796428900,));self.s.con.commit()
@@ -163,4 +165,17 @@ class SignalFeedTests(unittest.TestCase):
   self.s.con.execute("INSERT INTO bridge_feedback VALUES('h','e',?,0)",(child,));self.s.con.commit()
   self.seed(2,fitness=1.4);self.assertEqual(self.run_feed()['created'],0)
   self.s.con.execute("UPDATE tasks SET state='RUNNING' WHERE id=?",(child,));self.s.con.commit()
+  self.assertEqual(self.run_feed()['created'],0)
+
+ def test_unadmitted_cross_dataset_native_does_not_block_single_field_successor(self):
+  from research_flow.knowledge import _snapshot
+  self.seed();self.run_feed();self.s.con.execute("UPDATE tasks SET state='REJECTED'");self.s.con.commit()
+  record={'plan':'p','family':'open-family','dataset':'ds','field':'score','settings':self.settings,
+          'base':{'expr':'rank(score+assets)','settings':self.settings,'status':'OK','alpha':'bad','sharpe':2,'fitness':2,'mode':'FULL'}}
+  eid=_snapshot(self.s,'unadmitted-native',record)
+  self.s.add_task('native-extra-field','depth','ds/score',{'plan':'p','family':'open-family','source_evidence':eid})
+  self.seed(2,fitness=1.4);self.assertEqual(self.run_feed()['created'],1)
+ def test_changed_region_is_not_a_settings_successor(self):
+  self.seed();self.run_feed();self.s.con.execute("UPDATE tasks SET state='REJECTED'");self.s.con.commit()
+  self.seed(2,fitness=1.5,job_changes={'settings':dict(self.settings,region='HKG',universe='TOP800')})
   self.assertEqual(self.run_feed()['created'],0)

@@ -57,6 +57,9 @@ def local_admission(task,record,settings,state,blacklist):
  if dataset=='model110' or dataset in ai.get('skip_datasets',{}):return 'EXCLUDED_DATASET'
  if settings.get('region') not in ('USA','HKG') or any(settings.get(k)!=v for k,v in [('delay',1),('instrumentType','EQUITY')]):return 'SCOPE'
  if not field or field in blacklist or field in ai.get('exclude_fields',{}):return 'EXCLUDED_OR_MISSING_FIELD'
+ from tools.anomaly_audit import classify as activity
+ audit=activity(record.get('base') or {})
+ if audit['state']!='CLEAR':return 'ANOMALY_'+audit['state']
  info=classify(record)
  if info['kind']=='TECHNICAL_PENDING':return 'WAIT_SOURCE_FULL_EVIDENCE'
  try:referenced=fields_of(info['baseline'])

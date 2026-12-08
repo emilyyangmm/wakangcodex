@@ -43,7 +43,7 @@ def rows(path):
   except ValueError:continue # writer may be appending its final line
  return out
 
-def assess(row,state,live,now):
+def assess(row,state,live,now,audit_root=None):
  aid=row.get('alpha');checks=state.get('checks',{});reasons=[]
  def item(kind):return checks.get(f'{kind}:{aid}') or {}
  def value(kind):return item(kind).get('value') if item(kind).get('done') else None
@@ -73,6 +73,8 @@ def assess(row,state,live,now):
   for k,v in [('long','longCount'),('short','shortCount')]:detail[k]=metrics.get(v)
   detail['margin_bp']=None if number(metrics.get('margin')) is None else number(metrics['margin'])*10000
   detail['checks']={c['name']:[c.get('result'),c.get('value'),c.get('limit')] for c in (live.get('is') or {}).get('checks',[]) if c.get('name')}
+ from tools.anomaly_audit import attach
+ if audit_root is not None:detail=attach(audit_root,dict(detail,alpha=aid,expr=row.get('expr'),settings=row.get('settings') or {}))
  quality=Q.evaluate(detail)
  reasons.extend(quality['reasons'])
  present=detail.get('checks') or {}
@@ -209,7 +211,7 @@ def tick(root,plans,live_fetch=None,sender=mac_notify,now=None,sc_refresh=None,s
     detail['checks']={c['name']:[c.get('result'),c.get('value'),c.get('limit')] for c in metrics.get('checks',[]) if c.get('name')}
     effective['checks']['detail:'+aid]={'done':True,'finished':stamp(now),'value':detail}
     basic_ok=(Q.evaluate(detail)['meets'] and detail.get('mode')=='FULL' and all((detail['checks'].get(k) or [None])[0]=='PASS' for k in P.REQUIRED_CHECKS) and not any(v[0]=='FAIL' for v in detail['checks'].values()) and live.get('color')!='RED' and live.get('status')=='UNSUBMITTED')
-    identity=assess(row,effective,live,now)
+    identity=assess(row,effective,live,now,audit_root=root)
     basic_ok=basic_ok and not any(x in identity['reasons'] for x in ('平台设置与候选不一致','平台表达式与候选不一致'))
    if basic_ok is True and binding_ok and number(value_sc:=effective['checks']['sc_local:'+aid].get('value')) is not None and value_sc<=P.SC_OK and recovery is not None:
     for kind in ('pc','yearly'):
@@ -226,7 +228,7 @@ def tick(root,plans,live_fetch=None,sender=mac_notify,now=None,sc_refresh=None,s
 
      if kind=='pc' and (number(effective['checks'][kind+':'+aid].get('value')) is not None and number(effective['checks'][kind+':'+aid].get('value'))>P.PC_OK):break
      # Yearly evidence can be collected while PC is pending; it does not waive PC.
-   probe=assess(row,effective,live,now);probe['plan']=plan
+   probe=assess(row,effective,live,now,audit_root=root);probe['plan']=plan
    probe['stage']=('EXCLUDED' if live and (live.get('color')=='RED' or live.get('status')!='UNSUBMITTED') else 'BASIC' if basic_ok is not True else 'SC' if not binding_ok or probe['sc'] is None or probe['sc']>P.SC_OK else 'PC' if probe['pc'] is None else 'VERIFY' if not probe['ready'] else 'READY')
    if sc_refresh is not None and not binding_ok:
     probe['ready']=False
@@ -246,7 +248,7 @@ def tick(root,plans,live_fetch=None,sender=mac_notify,now=None,sc_refresh=None,s
     refreshed=sc_refresh(aid,region)
     if bound_sc(refreshed,region):
      effective['checks']['sc_local:'+aid]={'done':True,'finished':refreshed['finished'],'value':refreshed['value'],'local':refreshed['local']}
-     probe=assess(row,effective,live,now);probe.update(plan=plan,sc_refreshed=True,sc_source=refreshed.get('source','calculated'),stage='SC' if probe['sc'] is None or probe['sc']>P.SC_OK else 'PC' if probe['pc'] is None else 'VERIFY');found[index]=probe
+     probe=assess(row,effective,live,now,audit_root=root);probe.update(plan=plan,sc_refreshed=True,sc_source=refreshed.get('source','calculated'),stage='SC' if probe['sc'] is None or probe['sc']>P.SC_OK else 'PC' if probe['pc'] is None else 'VERIFY');found[index]=probe
     else:found[index]['reasons'].append('本地 SC 自动重算：'+str((refreshed or {}).get('status','WAIT_DATA'))+'（缺数据不放行）')
    except Exception as exc:found[index]['reasons'].append('本地 SC 重算暂未完成：'+type(exc).__name__)
  all_assessed=found
