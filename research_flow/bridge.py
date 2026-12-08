@@ -225,6 +225,14 @@ class Bridge:
   meta={}
   for c in cases:
    case_meta={}
+   from .normalization import expression_fields
+   groups={}
+   for f in expression_fields(c['expr'])['group_fields']:
+    m=self.platform.field(f,c['settings'])
+    if m.get('id')!=f or m.get('type')!='GROUP' or any(m.get(k)!=c['settings'].get(k) for k in ('region','universe','delay')):
+     raise Blocked('WAIT_GROUP_METADATA','分组输入精确类型或适用范围未核实：'+f)
+    groups[f]={k:m.get(k) for k in ('id','type','description','region','universe','delay','dataset')}
+   if groups:c['verified_group_inputs']=groups
    for f in sorted(fields_of(c['expr'])-P.SUPPORT_FIELDS):
     m=self.platform.field(f,c['settings'])
     if not isinstance(m,dict) or m.get('id')!=f or m.get('type') not in ('MATRIX','VECTOR'):raise Blocked('FIELD','字段精确匹配或类型核验失败：'+f)

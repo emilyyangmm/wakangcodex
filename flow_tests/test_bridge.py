@@ -124,6 +124,17 @@ class BridgeTests(unittest.TestCase):
  def test_forum_copy_rejected(self):
   self.bridge.forum_compare=lambda *a:{'decision':'AVOID_COPY'}
   with self.assertRaises(Blocked):self.bridge.publish(self.tid)
+ def test_new_group_input_is_verified_and_sent_to_execution_reviewer(self):
+  tid=self.proposal('group-input','group_neutralize(f,industry)');original=self.bridge.platform.field
+  self.bridge.platform.field=lambda name,st:dict(id=name,type='GROUP',region=st['region'],universe=st['universe'],delay=st['delay'],description='Industry grouping',dataset={'id':'pv1'}) if name=='industry' else original(name,st)
+  ops=self.bridge.platform.operators();self.bridge.platform.operators=lambda:ops+[{'name':'group_neutralize','scope':['REGULAR']}]
+  m=self.bridge.prepare(tid);variant=next(x for x in m['new'] if x['role']=='variant')
+  self.assertEqual(variant['verified_group_inputs']['industry']['type'],'GROUP')
+  self.assertNotIn('industry',m['metadata'])
+  seen=[]
+  def review(system,prompt,*args):seen.append(json.loads(prompt));return Reviewer().complete()
+  self.bridge.reviewer.complete=review;self.bridge._execution_review(m)
+  self.assertEqual(next(x for x in seen[0]['new'] if x['role']=='variant')['verified_group_inputs']['industry']['region'],'USA')
  def test_execution_review_rejects(self):
   self.bridge.reviewer.complete=lambda *a,**k:{'transport_verified':True,'data':{'approve':False,'note':'unresolved point in time'}}
   with self.assertRaises(Blocked):self.bridge.publish(self.tid)
