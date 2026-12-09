@@ -385,7 +385,7 @@ def run_round(s,client,role=None,task_id=None):
         context['tuning_context']=build_tuning_context(s,record,task['payload'].get('settings') or {})
         tuning=context['tuning_context']
         from .tuning_policy import route as tuning_route
-        context['tuning_policy']=tuning_route(record.get('base') or {},tuning.get('local_sc'))
+        context['tuning_policy']=tuning_route(record.get('base') or {},tuning.get('local_sc'),tuning.get('platform_pc'))
         previous=record.get('tuning_decision') or record.get('previous_experiment',{}).get('tuning_decision') or {}
         context['tuning_policy']['previous_experiment']={k:previous[k] for k in ('route','next_stage','progress','observations','parameter_experiments','sc_measurements','excluded_originals') if k in previous}
         from .tuning_context import attach_actual_experiments
@@ -398,7 +398,7 @@ def run_round(s,client,role=None,task_id=None):
                 previous_view.pop('historical_sc_measurements',None)
                 previous_view['history_scope']='旧池SC数值不重复附，原件由source_evidence留存；本轮只使用tuning_context.local_sc的完整当前池证据。'
         from .tuning_policy import task_goal
-        effective_goal=task_goal(task['payload'],record.get('base') or {},tuning.get('local_sc'),semantic_task['payload'].get('goal',''))
+        effective_goal=task_goal(task['payload'],record.get('base') or {},tuning.get('local_sc'),semantic_task['payload'].get('goal',''),tuning.get('platform_pc'))
         semantic_task['payload']['goal']=effective_goal
         context['tuning_policy']['parameter_choice_required']=bool(task['payload'].get('purposeful_tuning_v2'))
         context['contract']['required_output']+=['parameter_decision'] if task['payload'].get('purposeful_tuning_v2') else []

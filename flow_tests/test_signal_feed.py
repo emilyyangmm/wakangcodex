@@ -179,3 +179,9 @@ class SignalFeedTests(unittest.TestCase):
   self.seed();self.run_feed();self.s.con.execute("UPDATE tasks SET state='REJECTED'");self.s.con.commit()
   self.seed(2,fitness=1.5,job_changes={'settings':dict(self.settings,region='HKG',universe='TOP800')})
   self.assertEqual(self.run_feed()['created'],0)
+ def test_measured_cap_bucket_does_not_discard_primary_signal_before_execution_verification(self):
+  self.seed(1,job_changes={'case':{'dataset':'ds','expr':"group_neutralize(rank(score),bucket(rank(cap),range='0.1,1,0.1'))"}})
+  self.assertEqual(self.run_feed()['created'],1)
+ def test_cap_in_actual_signal_is_not_exempted_as_group_dependency(self):
+  self.seed(1,job_changes={'case':{'dataset':'ds','expr':"group_neutralize(rank(score+cap),bucket(rank(cap),range='0.1,1,0.1'))"}})
+  self.assertEqual(self.run_feed()['created'],0)

@@ -21,7 +21,7 @@ class Coordinator:
   for key,maximum in [('max_daily_jobs',16),('max_daily_research',24),('max_pending',12)]:
    if not isinstance(self.config[key],int) or not 1<=self.config[key]<=maximum:raise ValueError(key+' outside authorized bridge bounds')
   if type(self.config['continuous_research']) is not bool:raise ValueError('continuous_research must be boolean')
-  self.client=client or CodexClient(Path(tempfile.gettempdir())/'brain-flow-codex-context')
+  self.client=client or CodexClient(Path(tempfile.gettempdir())/'brain-research-runtime')
   self.bridge=Bridge(s,platform or PlatformVerifier(self.root),self.client,self.config,clock=clock)
   self.out=self.root/'30_runs/research_flow/autopilot';self.out.mkdir(parents=True,exist_ok=True)
   self.s.con.executescript('''CREATE TABLE IF NOT EXISTS bridge_attempts(task INTEGER PRIMARY KEY,code TEXT,reason TEXT,tries INTEGER,next_at REAL);
@@ -85,7 +85,13 @@ class Coordinator:
    return {'task':tid,'state':'WAITING' if waiting else 'BLOCKED','code':code,'reason':str(exc)[:600]}
  def _ensure_transport_retry(self,tid):
   task=self.s.task(tid);attempt=int(task['payload'].get('transport_retries',0))
-  if attempt>=2:return None
+  if attempt>=2:
+   if task['payload'].get('healthy_transport_recovery'):return None
+   event=self.s.con.execute("SELECT max(at) FROM events WHERE task=? AND kind='autopilot_model_error'",(tid,)).fetchone()[0]
+   healthy=self._model_health().get('last_success',0)
+   if event is None or healthy<=event:return None
+   key='model-transport-healthy-recovery:'+str(tid)
+   return self.s.add_task(key,'depth',task['direction'],dict(task['payload'],transport_retries=0,healthy_transport_recovery=True))
   payload=dict(task['payload'],transport_retries=attempt+1)
   return self.s.add_task('model-transport-retry:'+str(tid),'depth',task['direction'],payload)
  def _ensure_context_retry(self,tid):
@@ -230,7 +236,7 @@ class Coordinator:
    task=self.s.task(row['id']);p=task['payload'];target=p.get('bridge_target_plan')
    if (p.get('settings') or {}).get('region','USA')!=self.config.get('region','USA'):continue
    if target and target!=self.bridge.plan:continue
-   if p.get('tuning_stage') in ('WAIT_VARIANT_SC','WAIT_SC','WAIT_PC','FINAL_REVIEW','RETIRE_ORIGINAL'):continue
+   if p.get('tuning_stage') in ('WAIT_VARIANT_SC','RETIRE_ORIGINAL'):continue
    if not target and (task['role']!='depth' or task['id'] in sources or not p.get('source_evidence') or not p.get('field')):continue
    cool=self.s.con.execute('SELECT max(cool_until) FROM source_review_health WHERE lineage=? OR direction=?',(self._source_lineage(task),task['direction'])).fetchone()[0] or 0
    if cool>self.clock():continue
@@ -239,9 +245,11 @@ class Coordinator:
    base=raw.get('base') or {}
    raw=dict(raw,base=attach(self.root,dict(base,settings={**(raw.get('settings') or {}),**(base.get('settings') or {})})));info=classify(raw)
    from .tuning_policy import route as tuning_route
-   from .tuning_context import verified_local_sc
+   from .tuning_context import verified_local_sc,verified_platform_pc
    base=dict(raw.get('base') or {});base['fails']=list(dict.fromkeys([*(base.get('fails') or []),*info['fails'],*info['correlation_fails']]))
-   policy=tuning_route(base,verified_local_sc(self.root,base.get('alpha'),(p.get('settings') or {}).get('region'),self.clock()))
+   measured_sc=verified_local_sc(self.root,base.get('alpha'),(p.get('settings') or {}).get('region'),self.clock())
+   measured_pc=verified_platform_pc(self.root,base,self.clock()) if measured_sc else None
+   policy=tuning_route(base,measured_sc,measured_pc)
    if policy['stage'] in ('RETIRE_ORIGINAL','WAIT_SC','WAIT_PC','FINAL_REVIEW'):
     continue
    mark=marks.lookup(info.get('alpha'),self.clock())
@@ -352,8 +360,8 @@ class Coordinator:
    if mark.get('color')=='PURPLE':goal+=' 用户标紫：优先把换手调到15%至30%，说明换手变化与Sharpe/Fitness/margin的权衡；不要仅为入带损害信号。这是调优目标，不是所有RA的通用硬门禁。'
    elif mark.get('color')=='BLUE':goal+=' 用户标蓝：优先修复接近达标的指标并继续放大信号。'
    from .tuning_policy import task_goal
-   from .tuning_context import verified_local_sc
-   goal=task_goal(p,raw.get('base') or {},verified_local_sc(self.root,(raw.get('base') or {}).get('alpha'),settings.get('region'),self.clock()),goal)
+   from .tuning_context import verified_local_sc,verified_platform_pc
+   goal=task_goal(p,raw.get('base') or {},verified_local_sc(self.root,(raw.get('base') or {}).get('alpha'),settings.get('region'),self.clock()),goal,verified_platform_pc(self.root,raw.get('base') or {},self.clock()))
    if self.config.get('theme_objective'):goal+=' 当前主题目标：'+str(self.config['theme_objective'])
    payload=dict(p,user_mark=mark,signal_amplification=amplification,quality_target={'sharpe':2.0,'fitness':2.0},settings=settings,bridge_target_plan=self.bridge.plan,bridge_generation=p.get('bridge_generation',0),source_class=info['kind'],research_kind=kind,source_alpha=info['alpha'],confirmed_fails=info['fails'],source_lineage=self._source_lineage(task),diagnosis_required=True,goal=goal+'；最多3条完整FASTEXPR变体与完整baseline_expr；历史原式及指标不得静默改写。'+('；逐项回应既有审查反馈。' if p.get('repair_of') else ''))
    if p.get('bridge_target_plan')==self.bridge.plan:

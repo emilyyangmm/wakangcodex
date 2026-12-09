@@ -66,7 +66,8 @@ def local_admission(task,record,settings,state,blacklist):
  except (ValueError,TypeError):return 'BASELINE_EXPRESSION'
  if field not in referenced:return 'BASELINE_MAIN_FIELD'
  if referenced & (blacklist|set(ai.get('exclude_fields',{}))):return 'EXCLUDED_BASELINE_FIELD'
- actual=referenced-P.SUPPORT_FIELDS
+ from .normalization import auxiliary_group_dependencies
+ actual=referenced-P.SUPPORT_FIELDS-auxiliary_group_dependencies(info['baseline'])
  # A declared extra identifier alone is not evidence that it belongs to this dataset.
  metadata=record.get('metadata') or {}
  known={field}

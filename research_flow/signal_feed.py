@@ -11,6 +11,7 @@ from pathlib import Path
 from .store import encode
 from .knowledge import _snapshot
 from .bridge import fields_of, P
+from .normalization import auxiliary_group_dependencies
 from tools.jobkey import job_key
 from tools.signal_strength import assess, rank
 
@@ -55,7 +56,7 @@ def _candidate(plan, job, result, source, excluded):
     if any(job.get(k)!=result.get(k) or not job.get(k) for k in ('jobkey','job')):return None
     try:
         if job_key(expr,settings)!=job['jobkey']:return None
-        fields=sorted(fields_of(expr)-P.SUPPORT_FIELDS)
+        fields=sorted(fields_of(expr)-P.SUPPORT_FIELDS-auxiliary_group_dependencies(expr))
     except (ValueError,TypeError):return None
     if not 1<=len(fields)<=2:return None
     metadata=case.get('metadata') or job.get('metadata') or {}
@@ -155,7 +156,7 @@ def _undeclared_baseline(record):
     """
     base=record.get('base') or {};field=record.get('field');dataset=record.get('dataset')
     if not field or not dataset or not base.get('expr'):return False
-    try:actual=fields_of(base['expr'])-P.SUPPORT_FIELDS
+    try:actual=fields_of(base['expr'])-P.SUPPORT_FIELDS-auxiliary_group_dependencies(base['expr'])
     except (ValueError,TypeError):return False
     known={field}
     for f,m in (record.get('metadata') or {}).items():

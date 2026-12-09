@@ -245,4 +245,23 @@ class BridgeTests(unittest.TestCase):
   self.s.event=original;self.bridge.reconcile();self.bridge.reconcile()
   self.assertEqual(self.s.con.execute('SELECT no_improvement FROM directions').fetchone()[0],1)
   self.assertEqual(self.s.con.execute('SELECT count(*) FROM bridge_feedback').fetchone()[0],1)
-if __name__=='__main__':unittest.main()
+ def test_measured_cross_dataset_cap_is_only_allowed_as_verified_retained_group_dependency(self):
+  expr="group_neutralize(rank(f),bucket(rank(cap),range='0.1,1,0.1'))"
+  tid=self.proposal('cap-group','ts_mean('+expr+',5)');t=self.s.task(tid)
+  source=self.root/'cap-base.json';source.write_text(encode({'settings':self.settings,'base':{'alpha':'measured','expr':expr,'status':'OK','mode':'FULL','sharpe':1.64,'fitness':1.59}}));eid=self.s.add_evidence(source)
+  result=t['result'];result['proposal']['baseline_expr']=expr;result['proposal']['variants'][0]['fields']=['f','cap']
+  with self.s.con:self.s.con.execute('UPDATE tasks SET payload=?,result=?,evidence=? WHERE id=?',(encode(dict(t['payload'],source_evidence=eid)),encode(result),encode(t['evidence']+[eid]),tid))
+  # Rebind the authored proposal and independent audit fixture to its exact update.
+  path=self.root/'30_runs/research_flow/rounds'/f'{tid}-x'
+  for name in ['research.json','audit_input.json']:
+   p=path/name;doc=json.loads(p.read_text())
+   if name=='research.json':doc=result
+   else:doc['research']=result
+   p.write_text(encode(doc));self.s.add_evidence(p)
+  ids=[eid]+[self.s.add_evidence(path/n) for n in ['input.json','research.json','audit_input.json','audit.json']]
+  with self.s.con:self.s.con.execute('UPDATE tasks SET evidence=? WHERE id=?',(encode(ids),tid))
+  original=self.bridge.platform.field
+  self.bridge.platform.field=lambda f,st:dict(id='cap',type='MATRIX',dataset={'id':'pv1'},region=st['region'],universe=st['universe'],delay=st['delay']) if f=='cap' else original(f,st)
+  self.bridge.platform.operators=lambda:[{'name':n,'scope':['REGULAR']} for n in ['rank','group_neutralize','bucket','ts_mean']]
+  m=self.bridge.prepare(tid)
+  self.assertIn('cap',m['metadata']);self.assertIn('cap',m['new'][0]['verified_group_dependencies'])

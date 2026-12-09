@@ -72,3 +72,15 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code,'MODEL_OUTPUT');self.assertFalse(ctx.exception.retryable)
 
 if __name__=='__main__':unittest.main()
+
+class RuntimeDirectoryTests(unittest.TestCase):
+ def test_worker_recreates_missing_runtime_directory_before_launch(self):
+  import tempfile,sys
+  from pathlib import Path
+  root=Path(tempfile.mkdtemp(prefix='worker-runtime-test-'));client=CodexClient(root)
+  client.workdir=root/'new-runtime-not-yet-present'
+  def command(output):
+   script='import os;from pathlib import Path;os.chdir('+repr(str(client.workdir))+');Path('+repr(str(output))+').write_text(\'{"ok":true}\')'
+   return [sys.executable,'-c',script]
+  client.command=command
+  self.assertEqual(client.complete('test','test')['data'],{'ok':True})

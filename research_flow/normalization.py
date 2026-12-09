@@ -48,3 +48,25 @@ def validate_variant_fields(variant):
     if missing or extra:
         raise ValueError('variant field declaration mismatch: missing='+repr(missing)+'; extra='+repr(extra))
     return dict(parsed,declared_fields=declared,group_declarations_omitted=sorted(set(parsed['group_fields'])-set(declared)))
+
+
+def auxiliary_group_dependencies(expr):
+    """Recognize only retained numeric grouping inputs, never signal legs.
+
+    Syntax we cannot parse stays subject to the stricter ordinary field contract.
+    Native GROUP identifiers remain handled by expression_fields separately.
+    """
+    import ast
+    grouped=set();signal=set()
+    try:tree=ast.parse(expr,mode='eval')
+    except (SyntaxError,TypeError):return set()
+    def visit(node,in_group=False):
+        if isinstance(node,ast.Call):
+            name=node.func.id if isinstance(node.func,ast.Name) else None
+            for i,value in enumerate(node.args):visit(value,in_group or name in ('group_rank','group_neutralize','group_zscore') and i==1)
+            for key in node.keywords:visit(key.value,in_group or name in ('group_rank','group_neutralize','group_zscore') and key.arg=='group')
+        elif isinstance(node,ast.Name):(grouped if in_group else signal).add(node.id)
+        else:
+            for child in ast.iter_child_nodes(node):visit(child,in_group)
+    visit(tree)
+    return (grouped-signal)&{'cap','assets'}

@@ -65,3 +65,23 @@ class TuningPolicyTests(unittest.TestCase):
   goal=p.task_goal({'purposeful_tuning_v2':True,'user_mark':{'color':'BLUE'}},self.row(),{'value':.76},old)
   self.assertIn('REPAIR_SC',goal);self.assertNotIn('SC未知',goal)
   self.assertEqual(p.task_goal({},self.row(),{'value':.76},old),old)
+ def test_standard_passing_candidate_with_sc_pc_continues_toward_double2(self):
+  p=self.policy().route(self.row(1.64,1.59),{'value':.63},{'value':.67,'platform_result':'PASS'})
+  self.assertEqual(p['stage'],'AMPLIFY_QUALITY');self.assertTrue(p['research_allowed']);self.assertFalse(p['can_submit'])
+ def test_high_pc_proof_cannot_be_used_for_quality_amplification(self):
+  p=self.policy().route(self.row(1.64,1.59),{'value':.63},{'value':.85,'platform_result':'FAIL'})
+  self.assertEqual(p['stage'],'RETIRE_ORIGINAL');self.assertFalse(p['research_allowed'])
+ def test_double2_after_correlation_stays_at_final_review(self):
+  p=self.policy().route(self.row(),{'value':.63},{'value':.67,'platform_result':'PASS'})
+  self.assertEqual(p['stage'],'FINAL_REVIEW');self.assertFalse(p['research_allowed'])
+ def test_pc_proof_requires_fresh_identity_bound_check(self):
+  import json,tempfile
+  from pathlib import Path
+  from research_flow.tuning_context import verified_platform_pc
+  root=Path(tempfile.mkdtemp(prefix='brain-pc-proof-'));run=root/'30_runs/smart_hkg_d1_theme';run.mkdir(parents=True)
+  settings={'region':'HKG','universe':'TOP800','delay':1,'simulationMode':'FULL'};row=dict(self.row(1.6,1.5),settings=settings,expr='rank(f)')
+  detail={'code':'rank(f)','settings':settings,'mode':'FULL','color':None,'status':'UNSUBMITTED'}
+  state={'checks':{'pc:a':{'alpha':'a','done':True,'value':.67,'finished':'1970-01-01T00:01:40+00:00'},'detail:a':{'done':True,'value':detail}}}
+  path=run/'state.json';path.write_text(json.dumps(state));self.assertIsNotNone(verified_platform_pc(root,row,101))
+  state['checks']['detail:a']['value']['code']='rank(other)';path.write_text(json.dumps(state));self.assertIsNone(verified_platform_pc(root,row,101))
+  detail['code']='rank(f)';path.write_text(json.dumps(state));self.assertIsNone(verified_platform_pc(root,row,30000))

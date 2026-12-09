@@ -192,3 +192,33 @@ class SharedThemeAdmissionTests(unittest.TestCase):
   self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_METADATA',True))
   self.assertEqual(c._theme_admission('f',st,True),('WAIT_THEME_METADATA',False))
   self.now+=301;c._theme_admission('f',st,True);self.assertEqual(len(calls),2)
+
+class TransportHealthyRecoveryTests(unittest.TestCase):
+ setUp=Fixtures.BridgeTests.setUp
+ proposal=Fixtures.BridgeTests.proposal
+ coordinator=AutopilotTests.coordinator
+ def test_exhausted_technical_retry_recovers_once_after_real_healthy_signal(self):
+  c=self.coordinator();t=self.s.task(self.tid)
+  with self.s.con:
+   self.s.con.execute("UPDATE tasks SET state='BLOCKED',payload=? WHERE id=?",(encode(dict(t['payload'],transport_retries=2)),self.tid))
+   self.s.event(self.tid,'autopilot_model_error',{'code':'MODEL_WORKER_EXIT'},now=self.now-20)
+  self.assertIsNone(c._ensure_transport_retry(self.tid))
+  c._model_success();child=c._ensure_transport_retry(self.tid)
+  self.assertIsNotNone(child);self.assertEqual(c._ensure_transport_retry(self.tid),child)
+  t=self.s.task(child)
+  with self.s.con:self.s.con.execute("UPDATE tasks SET payload=? WHERE id=?",(encode(dict(t['payload'],transport_retries=2)),child))
+  self.assertIsNone(c._ensure_transport_retry(child))
+
+class PreferredCandidateSelectionTests(unittest.TestCase):
+ setUp=Fixtures.BridgeTests.setUp
+ proposal=Fixtures.BridgeTests.proposal
+ coordinator=AutopilotTests.coordinator
+ def test_stale_wait_pc_payload_is_recomputed_from_verified_current_evidence(self):
+  from research_flow.knowledge import _snapshot
+  from research_flow.tuning_policy import BASIC
+  base={'alpha':'candidate','expr':'rank(f)','settings':self.settings,'mode':'FULL','status':'OK','sharpe':1.64,'fitness':1.59,'checks':[{'name':n,'result':'PASS'} for n in BASIC]}
+  eid=_snapshot(self.s,'preferred-seed',{'dataset':'ds','field':'f','settings':self.settings,'base':base})
+  tid=self.s.add_task('preferred','depth','USA/TOP3000/1/ds/f',{'dataset':'ds','field':'f','settings':self.settings,'bridge_target_plan':'opt','tuning_stage':'WAIT_PC','source_evidence':eid})
+  c=self.coordinator()
+  with patch('research_flow.tuning_context.verified_local_sc',return_value={'value':.63}),patch('research_flow.tuning_context.verified_platform_pc',return_value={'value':.67}):
+   self.assertIn(tid,[v[1]['id'] for v in c._research_candidates()])

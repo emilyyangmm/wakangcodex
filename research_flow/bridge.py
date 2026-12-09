@@ -234,11 +234,16 @@ class Bridge:
      raise Blocked('WAIT_GROUP_METADATA','分组输入精确类型或适用范围未核实：'+f)
     groups[f]={k:m.get(k) for k in ('id','type','description','region','universe','delay','dataset')}
    if groups:c['verified_group_inputs']=groups
+   from .normalization import auxiliary_group_dependencies
+   measured_group_baseline=measured_base.get('expr')==baseline and measured_base.get('alpha') and measured_base.get('status') in ('OK','REUSED') and finite(measured_base.get('sharpe')) and finite(measured_base.get('fitness'))
+   retained_group_inputs=(auxiliary_group_dependencies(baseline)&auxiliary_group_dependencies(c['expr'])) if measured_group_baseline else set()
    for f in sorted(fields_of(c['expr'])-P.SUPPORT_FIELDS):
     m=self.platform.field(f,c['settings'])
     if not isinstance(m,dict) or m.get('id')!=f or m.get('type') not in ('MATRIX','VECTOR'):raise Blocked('FIELD','字段精确匹配或类型核验失败：'+f)
     ds=m.get('dataset');ds=ds.get('id') if isinstance(ds,dict) else ds
-    if ds!=payload['dataset']:raise Blocked('FIELD','首版只自动执行同数据集方案：'+f)
+    if ds!=payload['dataset']:
+     if f not in retained_group_inputs or m.get('type')!='MATRIX' or any(m.get(k)!=c['settings'].get(k) for k in ('region','universe','delay')):raise Blocked('FIELD','跨库字段须是原基线已使用且实时核验的纯分组辅助输入：'+f)
+     c.setdefault('verified_group_dependencies',{})[f]={k:m.get(k) for k in ('id','type','dataset','region','universe','delay','description')}
     case_meta[f]=m
    c['metadata_for_case']=case_meta
    meta.update(case_meta)
@@ -429,7 +434,9 @@ class Bridge:
    if measured:sc[r['alpha']]=measured
   from .signal_feed import _excluded
   excluded=_excluded(self.root)
-  result=experiment(base,[r for r in results if r.get('role')=='variant' and r.get('alpha') not in excluded],sc)
+  from .tuning_context import verified_platform_pc
+  pc={r['alpha']:proof for r in results if (proof:=verified_platform_pc(self.root,r,self.clock()))}
+  result=experiment(base,[r for r in results if r.get('role')=='variant' and r.get('alpha') not in excluded],sc,pc)
   result['excluded_originals']=[r.get('alpha') for r in results if r.get('alpha') in excluded]
   if base.get('alpha') in excluded:
    result.update(next_stage='RETIRE_ORIGINAL',research_allowed=False,progress=False,incumbent=base)

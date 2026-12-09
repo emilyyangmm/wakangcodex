@@ -30,6 +30,29 @@ def verified_local_sc(root,alpha,region,now=None):
   return sc
  except (ValueError,TypeError,KeyError,OSError):return None
 
+def verified_platform_pc(root,row,now=None):
+ """Bind a completed local platform result to this exact expression and settings.
+
+ Does not turn pending quota/data checks into PASS and grants no submission right.
+ """
+ from datetime import datetime
+ now=time.time() if now is None else now
+ aid=row.get('alpha');settings=row.get('settings') or {};region=settings.get('region')
+ plans={'HKG':('hkg_d1_theme','hkg_d1_opt'),'USA':('usa_d1_ra','usa_d1_opt')}.get(region,())
+ if not aid or not row.get('expr'):return None
+ for plan in plans:
+  path=Path(root)/('30_runs/smart_'+plan+'/state.json')
+  try:
+   state=read(path);items=state.get('checks') or {};check=items.get('pc:'+aid) or {};detail=(items.get('detail:'+aid) or {}).get('value') or {}
+   value=check.get('value');at=datetime.fromisoformat(check.get('finished','')).timestamp()
+   if not check.get('done') or check.get('alpha',aid)!=aid or type(value) not in (int,float) or not math.isfinite(value) or not -1<=value<=1:continue
+   if not 0<=now-at<=21600 or detail.get('status')!='UNSUBMITTED' or detail.get('color')=='RED':continue
+   if detail.get('code')!=row['expr'] or job_key(row['expr'],settings)!=job_key(detail['code'],detail.get('settings') or {}):continue
+   return {'alpha':aid,'value':value,'at':at,'platform_result':check.get('platform_result'),'source':str(path),'jobkey':job_key(row['expr'],settings)}
+  except (ValueError,TypeError,KeyError,OSError):continue
+ return None
+
+
 def build(s,record,settings,now=None,max_bytes=3000):
  now=time.time() if now is None else now;base=record.get('base') or {};expr=base.get('expr') or '';field=record.get('field') or '';alpha=base.get('alpha')
  directory=s.root/'tracking/official_simulation_options';schema=read(directory/'options.json');origin=read(directory/'source.json')
@@ -52,6 +75,10 @@ def build(s,record,settings,now=None,max_bytes=3000):
  if sc:
   proof=_snapshot(s,'complete-local-sc:'+str(alpha),sc)
   result['local_sc']={'value':sc['value'],'limit':.7,'expected':sc['expected'],'compared':sc['expected'],'measured_at':sc['at'],'pool_fingerprint':sc['pool_fingerprint'],'binding':'VERIFIED_CURRENT_POOL_AT_PACKET_BUILD','top':(sc.get('local') or {}).get('top',[])[:2],'evidence':proof}
+ pc=verified_platform_pc(s.root,dict(base,settings=settings),now)
+ if pc:
+  proof=_snapshot(s,'verified-platform-pc:'+str(alpha),pc)
+  result['platform_pc']=dict(pc,evidence=proof)
  tables={r[0] for r in s.con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
  if {'history_jobs','history_results'}<=tables:
   jobs={}
