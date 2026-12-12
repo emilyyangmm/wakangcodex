@@ -1,5 +1,5 @@
 """Local daily evidence distillation and bounded retrieval, isolated from simulation workers."""
-import json,time,hashlib
+import json,time,hashlib,gzip
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from .store import encode
@@ -8,7 +8,7 @@ from .learning import Learning
 
 class Evolution:
  def __init__(self,s):
-  self.s=s;self.memory=Memory(s);self.learning=Learning(s);self.out=s.root/'30_runs/research_flow/evolution';self.out.mkdir(parents=True,exist_ok=True);self.latest=None
+  self.s=s;self.memory=Memory(s);self.learning=Learning(s);self.out=s.root/'30_runs/research_flow/evolution';self.out.mkdir(parents=True,exist_ok=True);self.latest=None;self.persisted_at=None;self.persisted_day=None
  def _backfill(self):
   # Older model rounds retain immutable research.json; register only exact task result matches.
   for task in self.s.tasks():
@@ -30,7 +30,11 @@ class Evolution:
  def _load(self):
   row=self.s.con.execute("SELECT value FROM config WHERE key='evolution_latest'").fetchone()
   if row:
-   eid=row[0];self.s.check_evidence([eid]);p=self.s.con.execute('SELECT path FROM evidence WHERE id=?',(eid,)).fetchone()[0];self.latest=json.loads(Path(p).read_text());self.learning._report=self.latest['learning']
+   eid=row[0];self.s.check_evidence([eid]);p=Path(self.s.con.execute('SELECT path FROM evidence WHERE id=?',(eid,)).fetchone()[0])
+   if p.name.endswith('.json.gz'):
+    with gzip.open(p,'rt',encoding='utf-8') as f:self.latest=json.load(f)
+   else:self.latest=json.loads(p.read_text())
+   self.persisted_at=self.latest['at'];self.persisted_day=self.latest['day'];self.learning._report=self.latest['learning']
  def refresh(self,force=False,now=None):
   now=time.time() if now is None else now
   try:
@@ -38,16 +42,21 @@ class Evolution:
    day=datetime.fromtimestamp(now,timezone(timedelta(hours=8))).strftime('%Y-%m-%d');signature=self._signature();old=self.latest
    failed=old and old['memory'].get('status')!='OK'
    retry_memory=failed and now-old['at']>=300
-   if not force and old and old['day']==day and old['signature']==signature and not retry_memory:return self.summary()
+   if not force and old and old['day']==day and old['signature']==signature and not retry_memory and self.persisted_at is not None and now-self.persisted_at<21600:return self.summary()
    memory_changed=force or retry_memory or not old or old['day']!=day or old['signature'][0]!=signature[0] or old['signature'][2:]!=signature[2:]
    if memory_changed:self._backfill();signature=self._signature()
    memory=self.memory.refresh(now) if memory_changed else old['memory']
    learning=self.learning.refresh(now)
    record={'day':day,'at':now,'signature':signature,'memory':memory,'learning':learning,'claims':'局部实测数值与覆盖统计；不证明经济因果，不改变提交门槛。'}
-   data=encode(record);digest=hashlib.sha256(data.encode()).hexdigest();p=self.out/(digest+'.json')
-   if not p.exists():p.write_text(data)
-   eid=self.s.add_evidence(p)
-   with self.s.con:self.s.con.execute("INSERT OR REPLACE INTO config VALUES('evolution_latest',?)",(eid,))
+   # Canonical observations live in SQLite/raw ledgers. Recompute the in-memory
+   # view whenever needed, but persist at most one compressed checkpoint per 6h.
+   # Old hash-bound evidence is never overwritten or automatically deleted.
+   if force or self.persisted_at is None or self.persisted_day!=day or now-self.persisted_at>=21600:
+    data=gzip.compress(encode(record).encode(),mtime=0);digest=hashlib.sha256(data).hexdigest();p=self.out/(digest+'.json.gz')
+    if not p.exists():p.write_bytes(data)
+    eid=self.s.add_evidence(p)
+    with self.s.con:self.s.con.execute("INSERT OR REPLACE INTO config VALUES('evolution_latest',?)",(eid,))
+    self.persisted_at=now;self.persisted_day=day
    self.latest=record
    self._write_summary()
    return self.summary()

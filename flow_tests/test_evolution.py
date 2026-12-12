@@ -43,4 +43,20 @@ class EvolutionTests(unittest.TestCase):
   with self.s.con:self.s.con.execute('UPDATE tasks SET result=?,evidence=? WHERE id=?',(json.dumps(proposal),json.dumps([eid]),t))
   self.e._backfill()
   self.assertEqual(self.s.con.execute('select count(*) from learning_proposals').fetchone()[0],1)
-if __name__=='__main__':unittest.main()
+
+
+ def test_frequent_history_changes_do_not_write_unbounded_full_snapshots(self):
+  self.s.con.execute('CREATE TABLE history_results(body TEXT)')
+  with patch.object(self.e.memory,'refresh',return_value={'status':'OK','facts':0}),patch.object(self.e.learning,'refresh',return_value=self.learning()):
+   self.e.refresh(now=1796428800)
+   for i in range(5):
+    with self.s.con:self.s.con.execute("INSERT INTO history_results VALUES('{}')")
+    self.e.refresh(now=1796428860+i*60)
+   self.assertEqual(len(list(self.e.out.glob('*.json.gz'))),1)
+   self.e.refresh(now=1796450401)
+   self.assertEqual(len(list(self.e.out.glob('*.json.gz'))),2)
+ def test_compressed_checkpoint_remains_hash_verified_and_restartable(self):
+  with patch.object(self.e.memory,'refresh',return_value={'status':'OK','facts':0}),patch.object(self.e.learning,'refresh',return_value=self.learning()):self.e.refresh(now=1796428800)
+  eid=self.s.con.execute("select value from config where key='evolution_latest'").fetchone()[0]
+  path=Path(self.s.con.execute('select path from evidence where id=?',(eid,)).fetchone()[0]);self.assertTrue(path.name.endswith('.json.gz'))
+  self.assertEqual(Evolution(self.s).refresh(now=1796428890)['status'],'READY')

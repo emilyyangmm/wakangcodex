@@ -129,7 +129,7 @@ class Store:
         path = Path(path).resolve()
         if not path.is_relative_to(self.root) or not path.is_file():
             raise ValueError('evidence must be an existing project file')
-        if path.suffix.lower() not in {'.json','.jsonl','.md','.txt'}:
+        if path.suffix.lower() not in {'.json','.jsonl','.md','.txt'} and not path.name.endswith('.json.gz'):
             raise ValueError('unsupported evidence type')
         # Never ingest credential files even if they live in the project.
         if any(word in path.name.lower() for word in ['cred','secret','token','.env','cookie']):
